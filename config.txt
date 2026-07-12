@@ -1,0 +1,11 @@
+# --- Beyond 2020 NEXT PROJECT用 ---
+Host github.com-personal
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/id_ed25519_personal
+
+# --- 研究用・デフォルト（ラボ用など、既存の鍵） ---
+Host github.com
+    HostName github.com
+    User git
+    IdentityFile ~/.ssh/id_rsa
