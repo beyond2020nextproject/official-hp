@@ -1,17 +1,16 @@
 import React from 'react';
-import { Routes, Route, Link } from "react-router-dom";
+import { Routes, Route, Link, Navigate } from "react-router-dom";
 import Home from "./pages/Home";
 import Blogs from './pages/Blogs';
 import BlogPostPage from './pages/Page';
 import Login from './pages/login';
+import Account from './pages/account';
 import { SiX, SiFacebook, SiInstagram } from '@icons-pack/react-simple-icons';
 import Member from './pages/member';
 import { useState } from 'react';
 import Project from './pages/Project';
 import ScrollToTop from './component/ScrollToTop';
 import About from './pages/about';
-import OBOG from './pages/obog';
-import PrivateRoute from "./component/PrivateRoute";
 import Contact from './pages/contact';
 import { ChevronDownIcon } from 'lucide-react';
 import { Menu } from '@headlessui/react';
@@ -60,8 +59,8 @@ function App() {
 
               </li>
               <li className="p-3 w-full text-center text-base font-medium border-t border-gray-200">
-                <Link to="/obog" className="text-gray-600 hover:text-cyan-500 transition-colors">
-                  Alumniの方はこちらから
+                <Link to="/login" className="text-gray-600 hover:text-cyan-500 transition-colors">
+                  会員ログイン
                 </Link>
               </li>
             </ul>
@@ -124,7 +123,7 @@ function App() {
                 お問い合わせ
               </Link>
               <Link to="/login" className="text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60">
-                for Alumni
+                会員ログイン
               </Link>
             </div>
           </div>
@@ -139,15 +138,12 @@ function App() {
         <Route path="/project" element={<Project />} />
         <Route path="/about" element={<About />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/account" element={<Account />} />
+        <Route path="/profile" element={<Navigate to="/account" replace />} />
         <Route path="/contact" element={<Contact />} />
-        <Route
-          path="/obog"
-          element={
-            <PrivateRoute>
-              <OBOG />
-            </PrivateRoute>
-          }
-        />
+        <Route path="/obog" element={<Navigate to="/account" replace />} />
+        <Route path="/_legacy/login" element={<Navigate to="/login" replace />} />
+        <Route path="/_legacy/obog" element={<Navigate to="/account" replace />} />
       </Routes>
       <footer className="bg-gray-800 text-white py-4">
         {/* シェアボタン */}

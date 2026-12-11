@@ -24,3 +24,8 @@ dist-ssr
 *.sw?
 .env
 .env.*
+.playwright-cli/
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+.firebase/
