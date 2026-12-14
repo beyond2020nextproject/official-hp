@@ -28,7 +28,12 @@ export function MemberSessionProvider({ children }) {
 
       const status = await getMemberStatus(user);
       if (currentRequest !== requestId.current) return;
-      setSession({ kind: status.kind === 'active' ? 'eligible' : 'ineligible', email: user.email, reason: status.kind });
+      setSession({
+        kind: status.kind === 'active' ? 'eligible' : 'ineligible',
+        email: user.email,
+        reason: status.kind,
+        member: status.member,
+      });
     } catch (error) {
       if (currentRequest !== requestId.current) return;
       setSession({ kind: 'error', email: user.email, code: error.code || 'unknown' });

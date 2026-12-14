@@ -11,5 +11,16 @@ export async function getMemberStatus(user) {
 
   const snapshot = await getDocFromServer(doc(db, 'memberStatusByEmail', email));
   if (!snapshot.exists()) return { kind: 'missing' };
-  return snapshot.data().active === true ? { kind: 'active' } : { kind: 'inactive' };
+  const status = snapshot.data();
+  if (status.active !== true) return { kind: 'inactive' };
+
+  return {
+    kind: 'active',
+    member: {
+      memberId: typeof status.memberId === 'string' ? status.memberId : '',
+      name: typeof status.name === 'string' ? status.name : '',
+      furigana: typeof status.furigana === 'string' ? status.furigana : '',
+      memberTypes: Array.isArray(status.memberTypes) ? status.memberTypes : [],
+    },
+  };
 }
