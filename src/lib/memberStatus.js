@@ -21,6 +21,9 @@ export async function getMemberStatus(user) {
       name: typeof status.name === 'string' ? status.name : '',
       furigana: typeof status.furigana === 'string' ? status.furigana : '',
       memberTypes: Array.isArray(status.memberTypes) ? status.memberTypes : [],
+      organizerRoles: Array.isArray(status.organizerRoles)
+        ? status.organizerRoles.filter((role) => typeof role === 'string' && role.trim())
+        : [],
     },
   };
 }

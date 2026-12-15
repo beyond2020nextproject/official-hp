@@ -35,12 +35,14 @@ function Account() {
     ?.map((type) => memberTypeLabels[type])
     .filter(Boolean)
     .join('・');
+  const roles = session.member?.organizerRoles?.join('・') || 'なし';
 
   const details = [
     ['氏名', displayValue(session.member?.name)],
     ['フリガナ', displayValue(session.member?.furigana)],
     ['会員ID', displayValue(session.member?.memberId)],
     ['会員区分', displayValue(memberTypes)],
+    ['役職', roles],
     ['登録メール', displayValue(session.email)],
   ];
 
