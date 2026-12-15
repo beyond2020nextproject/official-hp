@@ -14,8 +14,20 @@ import About from './pages/about';
 import Contact from './pages/contact';
 import { ChevronDownIcon } from 'lucide-react';
 import { Menu } from '@headlessui/react';
+import { useMemberSession } from './context/useMemberSession';
+
+const memberTypeLabels = { current: '現役', alumni: 'Alumni' };
+
 function App() {
   const [isOpen, setOpen] = useState(false);
+  const { session } = useMemberSession();
+  const isMember = session.kind === 'eligible';
+  const checkingMember = session.kind === 'loading';
+  const memberName = isMember ? session.member?.name?.trim() || '会員ページ' : checkingMember ? '会員ページ' : '会員ログイン';
+  const memberTypes = isMember ? session.member?.memberTypes?.map((type) => memberTypeLabels[type]).filter(Boolean) || [] : [];
+  const memberRoles = isMember ? session.member?.organizerRoles?.filter((role) => typeof role === 'string' && role.trim()) || [] : [];
+  const memberDetail = [...memberTypes, ...memberRoles].join('・');
+  const memberLink = isMember || checkingMember ? '/account' : '/login';
   const handlemenuToggle = () => {
     setOpen(!isOpen);
   };
@@ -59,8 +71,9 @@ function App() {
 
               </li>
               <li className="p-3 w-full text-center text-base font-medium border-t border-gray-200">
-                <Link to="/login" className="text-gray-600 hover:text-cyan-500 transition-colors">
-                  会員ログイン
+                <Link to={memberLink} onClick={() => setOpen(false)} className="flex min-w-0 flex-col items-center text-gray-600 hover:text-cyan-500 transition-colors" title={memberDetail ? `${memberName}｜${memberDetail}` : memberName}>
+                  <span className="max-w-full truncate">{memberName}</span>
+                  {memberDetail && <span className="max-w-full truncate text-xs font-normal">{memberDetail}</span>}
                 </Link>
               </li>
             </ul>
@@ -122,8 +135,9 @@ function App() {
               <Link to='/contact' className="text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60">
                 お問い合わせ
               </Link>
-              <Link to="/login" className="text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60">
-                会員ログイン
+              <Link to={memberLink} className="inline-flex max-w-44 min-w-0 flex-col text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60" title={memberDetail ? `${memberName}｜${memberDetail}` : memberName}>
+                <span className="truncate">{memberName}</span>
+                {memberDetail && <span className="truncate text-xs font-normal">{memberDetail}</span>}
               </Link>
             </div>
           </div>
