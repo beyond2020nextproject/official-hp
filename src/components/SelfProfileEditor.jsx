@@ -31,7 +31,7 @@ export default function SelfProfileEditor({ member }) {
 
   function startEdit(key) {
     setEditingKey(key);
-    setDraft(values[key]);
+    setDraft(Array.isArray(values[key]) ? values[key].map((item) => ({ ...item })) : values[key]);
     setError('');
     setNotice('');
   }
@@ -58,7 +58,9 @@ export default function SelfProfileEditor({ member }) {
       setNotice('保存しました。');
     } catch (caught) {
       setError(caught.message === 'PROFILE_TOO_LONG'
-        ? '文字数の上限を確認してください。'
+        ? '文字数の上限を確認してください。タグは各5件以内、タグ名300文字・一言200文字以内です。'
+        : caught.message === 'PROFILE_TAG_REQUIRED'
+          ? '一言を入力した行にはタグ名も入力してください。'
         : `保存結果を確認できませんでした。再読み込みして内容を確認してください。（${caught.code || 'PROFILE_SAVE_FAILED'}）`);
       setState('ready');
     }
@@ -86,21 +88,28 @@ export default function SelfProfileEditor({ member }) {
           </div>
         </div>
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
-          {profileFields.map(({ key, label, limit, hint }) => <div key={key} className={key === 'bio' || key === 'currentActivity' ? 'sm:col-span-2' : ''}>
+          {profileFields.map(({ key, label, kind, limit, hint }) => <div key={key} className={key === 'bio' || key === 'currentActivity' ? 'sm:col-span-2' : ''}>
             <div className="inline-flex items-center gap-1">
               <h4 className="text-xs font-semibold text-orange-700">{label}</h4>
               {editingKey !== key && <button type="button" onClick={() => startEdit(key)} disabled={state === 'saving' || editingKey !== null} aria-label={`${label}を編集`} title={`${label}を編集`} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-full text-[#355070] hover:bg-[#eef1f8] disabled:opacity-40"><Pencil className="h-4 w-4" aria-hidden="true" /></button>}
             </div>
             {editingKey === key ? <form onSubmit={saveField} className="mt-1">
-              {key === 'affiliation'
+              {kind === 'tags' ? <div className="space-y-3">
+                {draft.map((item, index) => <div key={index} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <input aria-label={`${label} ${index + 1}件目のタグ名`} value={item.tag} maxLength={300} placeholder="タグ名（例：盆栽）" onChange={(event) => setDraft(draft.map((row, i) => i === index ? { ...row, tag: event.target.value } : row))} disabled={state === 'saving'} className="min-h-11 w-full rounded-lg border border-slate-300 px-3 text-sm" />
+                  <textarea aria-label={`${label} ${index + 1}件目の一言`} value={item.description} maxLength={200} placeholder="一言（任意）" onChange={(event) => setDraft(draft.map((row, i) => i === index ? { ...row, description: event.target.value } : row))} disabled={state === 'saving'} rows={2} className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                  <button type="button" onClick={() => setDraft(draft.filter((_, i) => i !== index))} disabled={state === 'saving'} className="mt-1 min-h-9 text-sm text-red-700">このタグを削除</button>
+                </div>)}
+                {draft.length < 5 && <button type="button" onClick={() => setDraft([...draft, { tag: '', description: '' }])} disabled={state === 'saving'} className="min-h-10 rounded-lg border border-[#355070] px-3 text-sm font-semibold text-[#355070]">＋ タグを追加</button>}
+              </div> : key === 'affiliation'
                 ? <input aria-label={label} autoFocus value={draft} maxLength={limit} placeholder={hint} onChange={(event) => setDraft(event.target.value)} disabled={state === 'saving'} className="min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
                 : <textarea aria-label={label} autoFocus value={draft} maxLength={limit} placeholder={hint} onChange={(event) => setDraft(event.target.value)} disabled={state === 'saving'} rows={3} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />}
-              <p className="mt-1 text-right text-xs text-slate-500">{draft.length}/{limit}</p>
+              <p className="mt-1 text-right text-xs text-slate-500">{kind === 'tags' ? `${draft.length}/5件` : `${draft.length}/${limit}`}</p>
               <div className="mt-2 flex gap-2">
                 <button type="button" onClick={cancelEdit} disabled={state === 'saving'} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm text-slate-700">キャンセル</button>
                 <button type="submit" disabled={state === 'saving'} className="min-h-10 rounded-lg bg-[#1c1e56] px-4 text-sm font-semibold text-white disabled:opacity-60">{state === 'saving' ? '保存中…' : '保存'}</button>
               </div>
-            </form> : <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{values[key].trim() || <span className="text-slate-400">未入力</span>}</p>}
+            </form> : kind === 'tags' ? <div className="mt-2 space-y-2">{values[key].length ? values[key].map((item, index) => <div key={`${item.tag}-${index}`} className="rounded-xl border border-slate-200 bg-slate-50 p-3"><span className="inline-block rounded-full bg-[#eef1f8] px-3 py-1 text-sm font-semibold text-[#1c1e56]">{item.tag}</span>{item.description && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{item.description}</p>}</div>) : <p className="text-sm text-slate-400">未入力</p>}</div> : <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-slate-700">{values[key].trim() || <span className="text-slate-400">未入力</span>}</p>}
           </div>)}
         </div>
       </div>

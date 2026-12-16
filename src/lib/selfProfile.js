@@ -4,16 +4,16 @@ import { db } from './firebase';
 export const emptyProfile = {
   affiliation: '',
   bio: '',
-  interests: '',
-  strengths: '',
+  interests: [],
+  strengths: [],
   currentActivity: '',
 };
 
 export const profileFields = [
   { key: 'affiliation', label: '所属', limit: 100, hint: '大学名・会社名など' },
   { key: 'bio', label: '自己紹介', limit: 500, hint: '自分について簡単に紹介してください' },
-  { key: 'interests', label: '関心テーマ', limit: 300, hint: '興味のある分野や活動' },
-  { key: 'strengths', label: '相談できること', limit: 300, hint: '経験や得意なこと' },
+  { key: 'interests', label: '関心テーマ', kind: 'tags' },
+  { key: 'strengths', label: '相談できること', kind: 'tags' },
   { key: 'currentActivity', label: '最近取り組んでいること', limit: 500, hint: '今の活動など' },
 ];
 
@@ -22,15 +22,32 @@ function profileRef(uid) {
   return doc(db, 'memberSelfProfiles', uid);
 }
 
+export function normalizeTags(value) {
+  if (typeof value === 'string') return value.trim() ? [{ tag: value.trim(), description: '' }] : [];
+  if (!Array.isArray(value)) return [];
+  return value.filter((item) => item && typeof item.tag === 'string' && item.tag.trim()).map((item) => ({
+    tag: item.tag.trim(),
+    description: typeof item.description === 'string' ? item.description.trim() : '',
+  }));
+}
+
 export async function readOwnProfile(uid) {
   const snapshot = await getDocFromServer(profileRef(uid));
   if (!snapshot.exists()) return { ...emptyProfile };
   const data = snapshot.data();
-  return Object.fromEntries(profileFields.map(({ key }) => [key, typeof data[key] === 'string' ? data[key] : '']));
+  return Object.fromEntries(profileFields.map(({ key, kind }) => [key, kind === 'tags'
+    ? normalizeTags(data[key])
+    : typeof data[key] === 'string' ? data[key] : '']));
 }
 
 export async function saveOwnProfile(uid, values) {
-  const data = Object.fromEntries(profileFields.map(({ key, limit }) => {
+  const data = Object.fromEntries(profileFields.map(({ key, kind, limit }) => {
+    if (kind === 'tags') {
+      if (Array.isArray(values[key]) && values[key].some((item) => !String(item?.tag || '').trim() && String(item?.description || '').trim())) throw new Error('PROFILE_TAG_REQUIRED');
+      const items = normalizeTags(values[key]);
+      if (items.length > 5 || items.some((item) => item.tag.length > 300 || item.description.length > 200)) throw new Error('PROFILE_TOO_LONG');
+      return [key, items];
+    }
     const value = String(values[key] || '').trim();
     if (value.length > limit) throw new Error('PROFILE_TOO_LONG');
     return [key, value];

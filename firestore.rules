@@ -12,6 +12,22 @@ service cloud.firestore {
 
     // 本人入力分は旧プロフィールと分離し、本人だけが閲覧・保存する。
     match /memberSelfProfiles/{uid} {
+      function validTagItem(items, index) {
+        return items.size() <= index || (items[index] is map
+          && items[index].keys().hasOnly(['tag', 'description'])
+          && items[index].keys().hasAll(['tag', 'description'])
+          && items[index].tag is string && items[index].tag.size() > 0 && items[index].tag.size() <= 300
+          && items[index].description is string && items[index].description.size() <= 200);
+      }
+
+      function validTags(items) {
+        return (items is string && items.size() <= 300)
+          || (items is list && items.size() <= 5
+            && validTagItem(items, 0) && validTagItem(items, 1)
+            && validTagItem(items, 2) && validTagItem(items, 3)
+            && validTagItem(items, 4));
+      }
+
       function activeOwner() {
         return request.auth != null
           && request.auth.uid == uid
@@ -26,8 +42,8 @@ service cloud.firestore {
           && request.resource.data.keys().hasAll(['affiliation', 'bio', 'interests', 'strengths', 'currentActivity', 'updatedAt'])
           && request.resource.data.affiliation is string && request.resource.data.affiliation.size() <= 100
           && request.resource.data.bio is string && request.resource.data.bio.size() <= 500
-          && request.resource.data.interests is string && request.resource.data.interests.size() <= 300
-          && request.resource.data.strengths is string && request.resource.data.strengths.size() <= 300
+          && validTags(request.resource.data.interests)
+          && validTags(request.resource.data.strengths)
           && request.resource.data.currentActivity is string && request.resource.data.currentActivity.size() <= 500
           && request.resource.data.updatedAt == request.time;
       }

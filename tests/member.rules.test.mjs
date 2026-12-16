@@ -7,7 +7,7 @@ import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebas
 import { collection, deleteDoc, doc, getDoc, getDocs, serverTimestamp, setDoc } from 'firebase/firestore';
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
-const rules = readFileSync(join(root, 'firestore.rules'), 'utf8');
+const rules = readFileSync(process.env.FIRESTORE_RULES_FILE || join(root, 'firestore.rules'), 'utf8');
 
 test('会員資格の読取境界', async () => {
   const environment = await initializeTestEnvironment({
@@ -52,7 +52,7 @@ test('会員資格の読取境界', async () => {
 
 test('本人入力プロフィールは有効な本人だけが保存・取得できる', async () => {
   const environment = await initializeTestEnvironment({ projectId: 'demo-beyond-login', firestore: { rules } });
-  const values = { affiliation: '大学', bio: '自己紹介', interests: '教育', strengths: '企画', currentActivity: '活動中' };
+  const values = { affiliation: '大学', bio: '自己紹介', interests: [{ tag: '教育', description: '学習支援' }], strengths: [{ tag: '企画', description: '' }], currentActivity: '活動中' };
   try {
     await environment.withSecurityRulesDisabled(async (context) => {
       await setDoc(doc(context.firestore(), 'memberStatusByEmail', 'member@example.test'), { active: true });
@@ -67,6 +67,8 @@ test('本人入力プロフィールは有効な本人だけが保存・取得�
     assert.equal((await assertSucceeds(getDoc(own))).data().bio, '自己紹介');
     await assertSucceeds(setDoc(own, { ...values, bio: '更新後', updatedAt: serverTimestamp() }));
     assert.equal((await assertSucceeds(getDoc(own))).data().bio, '更新後');
+    await assertSucceeds(setDoc(own, { ...values, interests: '旧形式の関心テーマ', strengths: '旧形式の相談できること', updatedAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(own, { ...values, interests: Array.from({ length: 5 }, (_, i) => ({ tag: `タグ${i}`, description: '' })), updatedAt: serverTimestamp() }));
     await assertFails(getDoc(doc(other, 'memberSelfProfiles', 'member')));
     await assertFails(getDoc(doc(unverified, 'memberSelfProfiles', 'member')));
     await assertFails(getDoc(doc(inactive, 'memberSelfProfiles', 'member')));
@@ -75,6 +77,8 @@ test('本人入力プロフィールは有効な本人だけが保存・取得�
     await assertFails(setDoc(doc(inactive, 'memberSelfProfiles', 'inactive'), { ...values, updatedAt: serverTimestamp() }));
     await assertFails(setDoc(own, { ...values, memberId: '999999', updatedAt: serverTimestamp() }));
     await assertFails(setDoc(own, { ...values, bio: 'x'.repeat(501), updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(own, { ...values, interests: [{ tag: '', description: '説明だけ' }], updatedAt: serverTimestamp() }));
+    await assertFails(setDoc(own, { ...values, interests: Array.from({ length: 6 }, () => ({ tag: 'タグ', description: '' })), updatedAt: serverTimestamp() }));
     await assertFails(deleteDoc(own));
   } finally {
     await environment.cleanup();
