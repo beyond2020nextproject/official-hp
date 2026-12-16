@@ -71,7 +71,7 @@ function Account() {
         </div>
         {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
       </div>
-      <SelfProfileEditor />
+      <SelfProfileEditor member={session.member} />
     </main>
   );
 }
