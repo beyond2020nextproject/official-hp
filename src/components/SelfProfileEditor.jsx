@@ -87,15 +87,14 @@ export default function SelfProfileEditor({ member }) {
         </div>
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
           {profileFields.map(({ key, label, limit, hint }) => <div key={key} className={key === 'bio' || key === 'currentActivity' ? 'sm:col-span-2' : ''}>
-            <div className="flex items-center justify-between gap-2">
+            <div className="inline-flex items-center gap-1">
               <h4 className="text-xs font-semibold text-orange-700">{label}</h4>
-              {editingKey !== key && <button type="button" onClick={() => startEdit(key)} disabled={state === 'saving' || editingKey !== null} aria-label={`${label}を編集`} title={`${label}を編集`} className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full text-[#355070] hover:bg-[#eef1f8] disabled:opacity-40"><Pencil className="h-4 w-4" aria-hidden="true" /></button>}
+              {editingKey !== key && <button type="button" onClick={() => startEdit(key)} disabled={state === 'saving' || editingKey !== null} aria-label={`${label}を編集`} title={`${label}を編集`} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-full text-[#355070] hover:bg-[#eef1f8] disabled:opacity-40"><Pencil className="h-4 w-4" aria-hidden="true" /></button>}
             </div>
             {editingKey === key ? <form onSubmit={saveField} className="mt-1">
-              <label className="sr-only" htmlFor={`profile-${key}`}>{label}</label>
               {key === 'affiliation'
-                ? <input id={`profile-${key}`} autoFocus value={draft} maxLength={limit} placeholder={hint} onChange={(event) => setDraft(event.target.value)} disabled={state === 'saving'} className="min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
-                : <textarea id={`profile-${key}`} autoFocus value={draft} maxLength={limit} placeholder={hint} onChange={(event) => setDraft(event.target.value)} disabled={state === 'saving'} rows={3} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />}
+                ? <input aria-label={label} autoFocus value={draft} maxLength={limit} placeholder={hint} onChange={(event) => setDraft(event.target.value)} disabled={state === 'saving'} className="min-h-12 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />
+                : <textarea aria-label={label} autoFocus value={draft} maxLength={limit} placeholder={hint} onChange={(event) => setDraft(event.target.value)} disabled={state === 'saving'} rows={3} className="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm" />}
               <p className="mt-1 text-right text-xs text-slate-500">{draft.length}/{limit}</p>
               <div className="mt-2 flex gap-2">
                 <button type="button" onClick={cancelEdit} disabled={state === 'saving'} className="min-h-10 rounded-lg border border-slate-300 px-3 text-sm text-slate-700">キャンセル</button>
