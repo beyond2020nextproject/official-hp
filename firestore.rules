@@ -10,6 +10,33 @@ service cloud.firestore {
       allow list, write: if false;
     }
 
+    // 本人入力分は旧プロフィールと分離し、本人だけが閲覧・保存する。
+    match /memberSelfProfiles/{uid} {
+      function activeOwner() {
+        return request.auth != null
+          && request.auth.uid == uid
+          && request.auth.token.email_verified == true
+          && request.auth.token.email is string
+          && exists(/databases/$(database)/documents/memberStatusByEmail/$(request.auth.token.email.lower()))
+          && get(/databases/$(database)/documents/memberStatusByEmail/$(request.auth.token.email.lower())).data.active == true;
+      }
+
+      function validProfile() {
+        return request.resource.data.keys().hasOnly(['affiliation', 'bio', 'interests', 'strengths', 'currentActivity', 'updatedAt'])
+          && request.resource.data.keys().hasAll(['affiliation', 'bio', 'interests', 'strengths', 'currentActivity', 'updatedAt'])
+          && request.resource.data.affiliation is string && request.resource.data.affiliation.size() <= 100
+          && request.resource.data.bio is string && request.resource.data.bio.size() <= 500
+          && request.resource.data.interests is string && request.resource.data.interests.size() <= 300
+          && request.resource.data.strengths is string && request.resource.data.strengths.size() <= 300
+          && request.resource.data.currentActivity is string && request.resource.data.currentActivity.size() <= 500
+          && request.resource.data.updatedAt == request.time;
+      }
+
+      allow get: if activeOwner();
+      allow create, update: if activeOwner() && validProfile();
+      allow list, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
