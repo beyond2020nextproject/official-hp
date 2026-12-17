@@ -22,6 +22,10 @@ test('会員資格の読取境界', async () => {
     });
 
     const verified = environment.authenticatedContext('member', {
+      email: 'member@example.test',
+      email_verified: true,
+    }).firestore();
+    const mixedCase = environment.authenticatedContext('member', {
       email: 'Member@Example.Test',
       email_verified: true,
     }).firestore();
@@ -37,14 +41,14 @@ test('会員資格の読取境界', async () => {
 
     const own = await assertSucceeds(getDoc(doc(verified, 'memberStatusByEmail', 'member@example.test')));
     assert.equal(own.data().active, true);
-    const inactiveDoc = await assertSucceeds(getDoc(doc(inactive, 'memberStatusByEmail', 'inactive@example.test')));
-    assert.equal(inactiveDoc.data().active, false);
+    await assertFails(getDoc(doc(inactive, 'memberStatusByEmail', 'inactive@example.test')));
+    await assertFails(getDoc(doc(mixedCase, 'memberStatusByEmail', 'member@example.test')));
     await assertFails(getDoc(doc(unverified, 'memberStatusByEmail', 'member@example.test')));
     await assertFails(getDoc(doc(anonymous, 'memberStatusByEmail', 'member@example.test')));
     await assertFails(getDoc(doc(verified, 'memberStatusByEmail', 'inactive@example.test')));
     await assertFails(getDocs(collection(verified, 'memberStatusByEmail')));
     await assertFails(setDoc(doc(verified, 'memberStatusByEmail', 'member@example.test'), { active: false }));
-    await assertFails(getDoc(doc(verified, 'memberProfiles', 'member')));
+    assert.equal((await assertSucceeds(getDoc(doc(verified, 'memberProfiles', 'member')))).exists(), false);
   } finally {
     await environment.cleanup();
   }

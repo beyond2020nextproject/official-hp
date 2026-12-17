@@ -1,13 +1,204 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // v1: 会員資格だけを本人に返す。名簿とプロフィールの書き込みは管理側だけ。
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function verifiedSignedIn() {
+      return signedIn() && request.auth.token.email_verified == true;
+    }
+
+    function statusPath() {
+      return /databases/$(database)/documents/memberStatusByEmail/$(request.auth.token.email);
+    }
+
+    function activeMember() {
+      return verifiedSignedIn()
+        && exists(statusPath())
+        && get(statusPath()).data.active == true;
+    }
+
+    function organizerMember() {
+      return activeMember()
+        && get(statusPath()).data.isOrganizer == true;
+    }
+
+    function validProfileFields(data) {
+      return data.keys().hasOnly([
+        'uid', 'memberId', 'publicId', 'active', 'name', 'furigana', 'memberTypes',
+        'affiliation', 'affiliationDetail', 'educationCategory', 'educationYear',
+        'gradeOrAttribute', 'career', 'message', 'interests', 'strengths',
+        'currentActivity', 'contactLinks', 'visibility', 'consentVersion', 'consentedAt', 'updatedAt',
+        'profileImageSource', 'profileImageUrl', 'profileImageStoragePath', 'profileImageFileId', 'profileImageRemoved'
+      ])
+        && data.uid is string
+        && data.memberId is string
+        && data.memberId.matches('^[0-9]{6}$')
+        && data.publicId is string
+        && data.active == true
+        && data.name is string
+        && data.furigana is string
+        && data.memberTypes is list
+        && data.contactLinks is list
+        && data.contactLinks.size() <= 5
+        && data.visibility in ['members', 'organizers']
+        && data.consentVersion is string
+        && data.consentVersion.size() > 0
+        && data.consentedAt is string
+        && data.updatedAt is string
+        && data.interests is list
+        && data.strengths is list
+        && data.interests.size() <= 10
+        && data.strengths.size() <= 10
+        && data.profileImageSource in ['none', 'legacy', 'user', 'drive']
+        && data.profileImageUrl is string
+        && data.profileImageUrl.size() <= 500
+        && data.profileImageStoragePath is string
+        && data.profileImageStoragePath.size() <= 200
+        && data.profileImageFileId is string
+        && data.profileImageFileId.size() <= 200
+        && data.profileImageRemoved is bool;
+    }
+
+    function identityMatchesStatus(data) {
+      return get(statusPath()).data.active == true
+        && data.memberId == get(statusPath()).data.memberId
+        && data.publicId == get(statusPath()).data.publicId
+        && data.name == get(statusPath()).data.name
+        && data.furigana == get(statusPath()).data.furigana
+        && data.memberTypes == get(statusPath()).data.memberTypes;
+    }
+
+    function consistentPublication(data) {
+      let roster = getAfter(/databases/$(database)/documents/memberRoster/$(data.publicId)).data;
+      let legacy = /databases/$(database)/documents/memberPublicProfiles/$('legacy-' + data.publicId);
+      return roster.profileRegistered == true
+        && roster.legacyPublicationAuthorized == false
+        && (!existsAfter(legacy) || getAfter(legacy).data.active == false)
+        && getAfter(/databases/$(database)/documents/memberProfiles/$(request.auth.uid)).data == data
+        && getAfter(/databases/$(database)/documents/memberPublicProfiles/$(request.auth.uid)).data == data;
+    }
+
+    match /memberAllowlist/{email} {
+      allow read: if verifiedSignedIn()
+        && resource.data.email == request.auth.token.email
+        && resource.data.active == true;
+      allow create, update, delete: if false;
+    }
+
     match /memberStatusByEmail/{email} {
-      allow get: if request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email is string
-        && request.auth.token.email.lower() == email;
-      allow list, write: if false;
+      allow get: if verifiedSignedIn()
+        && email == request.auth.token.email
+        && resource.data.active == true;
+      allow list, create, update, delete: if false;
+    }
+
+    // Private, owner-only profile data. This is not a public directory.
+    match /memberProfiles/{uid} {
+      allow get: if activeMember() && request.auth.uid == uid;
+      allow list: if false;
+
+      allow create: if activeMember()
+        && request.auth.uid == uid
+        && validProfileFields(request.resource.data)
+        && consistentPublication(request.resource.data)
+        && identityMatchesStatus(request.resource.data);
+
+      allow update: if activeMember()
+        && request.auth.uid == uid
+        && validProfileFields(request.resource.data)
+        && resource.data.uid == request.resource.data.uid
+        && resource.data.memberId == request.resource.data.memberId
+        && resource.data.publicId == request.resource.data.publicId
+        && consistentPublication(request.resource.data)
+        && identityMatchesStatus(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'active', 'name', 'furigana', 'memberTypes',
+          'affiliation', 'affiliationDetail', 'educationCategory', 'educationYear',
+          'gradeOrAttribute', 'career', 'message', 'interests', 'strengths',
+          'currentActivity', 'contactLinks', 'visibility', 'consentVersion', 'consentedAt', 'updatedAt',
+          'profileImageSource', 'profileImageUrl', 'profileImageStoragePath', 'profileImageFileId', 'profileImageRemoved'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Public-safe roster identity. Unconsented current members only have
+    // initials and classification here; no email, name, or furigana.
+    match /memberRoster/{publicId} {
+      allow get, list: if activeMember() && resource.data.active == true;
+      allow update: if activeMember()
+        && request.auth.token.email == get(statusPath()).data.email
+        && publicId == get(statusPath()).data.publicId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'profileRegistered', 'legacyPublicationAuthorized', 'name', 'furigana',
+          'affiliation', 'affiliationDetail', 'educationCategory', 'educationYear',
+          'gradeOrAttribute', 'career', 'message', 'interests', 'strengths', 'currentActivity',
+          'contactLinks', 'visibility', 'profileImageSource', 'profileImageUrl',
+          'profileImageStoragePath', 'profileImageFileId', 'profileImageRemoved'
+        ])
+        && !request.resource.data.keys().hasAny([
+          'name', 'furigana', 'affiliation', 'affiliationDetail', 'educationCategory', 'educationYear',
+          'gradeOrAttribute', 'career', 'message', 'interests', 'strengths', 'currentActivity',
+          'contactLinks', 'visibility', 'profileImageSource', 'profileImageUrl',
+          'profileImageStoragePath', 'profileImageFileId', 'profileImageRemoved'
+        ])
+        && request.resource.data.legacyPublicationAuthorized == false
+        && request.resource.data.profileRegistered == true
+        && getAfter(/databases/$(database)/documents/memberProfiles/$(request.auth.uid)).data.publicId == publicId;
+      allow create, delete: if false;
+    }
+
+    // Public projection written together with the private profile by the owner.
+    match /memberPublicProfiles/{uid} {
+      // Owner reads are separate from directory queries, including absent documents.
+      allow get: if activeMember() && (request.auth.uid == uid
+        || uid == 'legacy-' + get(statusPath()).data.publicId);
+      allow get, list: if activeMember()
+        && resource.data.active == true
+        && (
+          resource.data.visibility == 'members'
+          || (resource.data.visibility == 'organizers' && organizerMember())
+        );
+
+      allow create: if activeMember()
+        && request.auth.uid == uid
+        && validProfileFields(request.resource.data)
+        && consistentPublication(request.resource.data)
+        && identityMatchesStatus(request.resource.data);
+
+      allow update: if activeMember()
+        && request.auth.uid == uid
+        && validProfileFields(request.resource.data)
+        && resource.data.uid == request.resource.data.uid
+        && resource.data.memberId == request.resource.data.memberId
+        && resource.data.publicId == request.resource.data.publicId
+        && consistentPublication(request.resource.data)
+        && identityMatchesStatus(request.resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'active', 'name', 'furigana', 'memberTypes',
+          'affiliation', 'affiliationDetail', 'educationCategory', 'educationYear',
+          'gradeOrAttribute', 'career', 'message', 'interests', 'strengths',
+          'currentActivity', 'contactLinks', 'visibility', 'consentVersion', 'consentedAt', 'updatedAt',
+          'profileImageSource', 'profileImageUrl', 'profileImageStoragePath', 'profileImageFileId', 'profileImageRemoved'
+        ]);
+
+      // Withdraw the old projection in the same batch as the owner's first save.
+      allow update: if activeMember()
+        && uid == 'legacy-' + get(statusPath()).data.publicId
+        && resource.data.publicId == get(statusPath()).data.publicId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active'])
+        && request.resource.data.active == false
+        && getAfter(/databases/$(database)/documents/memberProfiles/$(request.auth.uid)).data.publicId == resource.data.publicId;
+      allow delete: if false;
+    }
+
+    // Legacy raw-email directory is retired. Existing documents are retained
+    // for audit/recovery but are not readable or writable by the web app.
+    match /memberDirectory/{email} {
+      allow read, write: if false;
     }
 
     // 本人入力分は旧プロフィールと分離し、本人だけが閲覧・保存する。
