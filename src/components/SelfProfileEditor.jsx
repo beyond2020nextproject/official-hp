@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { emptyProfile, profileFields, readOwnProfile, saveOwnProfile } from '../lib/selfProfile';
+import MemberSharing from './MemberSharing';
 
 const typeLabels = { current: '現役メンバー', alumni: 'Alumniメンバー' };
 
@@ -69,7 +70,7 @@ export default function SelfProfileEditor({ member }) {
   const name = member?.name || '氏名未登録';
   return <section className="mt-8" aria-labelledby="self-profile-heading">
     <h2 id="self-profile-heading" className="text-xl font-bold text-[#1c1e56]">自分のプロフィール</h2>
-    <p className="mt-1 text-sm text-slate-600">鉛筆マークから各項目を編集できます。今は自分だけが閲覧できます。</p>
+    <p className="mt-1 text-sm text-slate-600">鉛筆マークから各項目を編集できます。公開を選ぶまでは自分だけが閲覧できます。</p>
     {state === 'loading' && <p role="status" className="mt-5">プロフィールを読み込んでいます…</p>}
     {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}</p>}
     {notice && <p role="status" className="mt-5 rounded-xl bg-green-50 p-4 text-sm text-green-800">{notice}</p>}
@@ -114,5 +115,6 @@ export default function SelfProfileEditor({ member }) {
         </div>
       </div>
     </article>}
+    {state !== 'loading' && state !== 'loadError' && <MemberSharing member={member} values={values} canPublish={state === 'ready' && editingKey === null} />}
   </section>;
 }

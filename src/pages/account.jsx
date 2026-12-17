@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { signOut } from 'firebase/auth';
 import { auth } from '../lib/firebase';
 import { useMemberSession } from '../context/useMemberSession';
@@ -64,7 +64,8 @@ function Account() {
             ))}
           </dl>
         </section>
-        <p className="mt-6 text-sm text-slate-600">登録情報の修正は幹事に伝えてください。ほかの会員のプロフィール表示は今後追加します。</p>
+        <p className="mt-6 text-sm text-slate-600">登録情報の修正は幹事に伝えてください。</p>
+        <Link to="/members" className="mt-3 inline-block text-sm font-semibold text-[#355070] underline">公開中の会員プロフィールを見る</Link>
         <div className="mt-8 flex flex-wrap gap-3">
           <button type="button" onClick={() => refresh()} className="rounded-lg border border-slate-300 px-4 py-2 text-slate-700">会員資格を再確認</button>
           <button type="button" onClick={handleSignOut} className="rounded-lg bg-[#355070] px-4 py-2 font-semibold text-white">ログアウト</button>

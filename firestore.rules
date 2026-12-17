@@ -244,6 +244,106 @@ service cloud.firestore {
       allow list, delete: if false;
     }
 
+    // 会員向け公開は本人の明示操作で別文書へ投影する。旧プロフィールは流用しない。
+    function sharedStatusPath() {
+      return /databases/$(database)/documents/memberStatusByEmail/$(request.auth.token.email.lower());
+    }
+
+    function sharedReader() {
+      return verifiedSignedIn()
+        && request.auth.token.email is string
+        && exists(sharedStatusPath())
+        && get(sharedStatusPath()).data.active == true;
+    }
+
+    function sharedMetaPath(uid) {
+      return /databases/$(database)/documents/memberSharedProfileMeta/$(uid);
+    }
+
+    function sharedProfilePath(uid) {
+      return /databases/$(database)/documents/memberSharedProfiles/$(uid);
+    }
+
+    function sharedIndexPath(uid) {
+      return /databases/$(database)/documents/memberSharedProfileIndex/$(uid);
+    }
+
+    function sharedOwnerActive(uid) {
+      let meta = get(sharedMetaPath(uid)).data;
+      let status = get(/databases/$(database)/documents/memberStatusByEmail/$(meta.email)).data;
+      return exists(sharedMetaPath(uid))
+        && meta.email is string
+        && exists(/databases/$(database)/documents/memberStatusByEmail/$(meta.email))
+        && status.active == true
+        && status.memberId == meta.memberId
+        && resource.data.name == status.name
+        && resource.data.memberTypes == status.memberTypes
+        && resource.data.organizerRoles == status.organizerRoles;
+    }
+
+    match /memberSharedProfileMeta/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if sharedReader() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['email', 'memberId'])
+        && request.resource.data.keys().hasAll(['email', 'memberId'])
+        && request.resource.data.email == request.auth.token.email.lower()
+        && request.resource.data.memberId == get(sharedStatusPath()).data.memberId;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /memberSharedProfileIndex/{uid} {
+      allow get: if sharedReader();
+      allow list: if sharedReader() && request.query.limit <= 50;
+      allow create: if sharedReader() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == uid
+        && getAfter(sharedProfilePath(uid)).data.uid == uid;
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /memberSharedProfiles/{uid} {
+      function validTagItem(items, index) {
+        return items.size() <= index || (items[index].keys().hasOnly(['tag', 'description'])
+          && items[index].tag is string && items[index].tag.size() > 0 && items[index].tag.size() <= 300
+          && items[index].description is string && items[index].description.size() <= 200);
+      }
+
+      function validTags(items) {
+        return items is list && items.size() <= 5
+          && validTagItem(items, 0) && validTagItem(items, 1)
+          && validTagItem(items, 2) && validTagItem(items, 3)
+          && validTagItem(items, 4);
+      }
+
+      function validSharedProfile(data) {
+        let status = get(sharedStatusPath()).data;
+        return data.keys().hasOnly(['uid', 'name', 'memberTypes', 'organizerRoles',
+          'affiliation', 'bio', 'interests', 'strengths', 'currentActivity', 'updatedAt'])
+          && data.keys().hasAll(['uid', 'name', 'memberTypes', 'organizerRoles',
+            'affiliation', 'bio', 'interests', 'strengths', 'currentActivity', 'updatedAt'])
+          && data.uid == uid
+          && data.name == status.name
+          && data.memberTypes == status.memberTypes
+          && data.organizerRoles == status.organizerRoles
+          && data.affiliation is string && data.affiliation.size() <= 100
+          && data.bio is string && data.bio.size() <= 500
+          && validTags(data.interests) && validTags(data.strengths)
+          && data.currentActivity is string && data.currentActivity.size() <= 500
+          && data.updatedAt == request.time;
+      }
+
+      allow get: if sharedReader()
+        && (request.auth.uid == uid || sharedOwnerActive(uid));
+      allow list: if false;
+      allow create, update: if sharedReader() && request.auth.uid == uid
+        && validSharedProfile(request.resource.data)
+        && getAfter(sharedMetaPath(uid)).data.email == request.auth.token.email.lower()
+        && getAfter(sharedIndexPath(uid)).data.uid == uid;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }
