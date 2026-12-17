@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Link, Navigate } from "react-router-dom";
+import { Routes, Route, Link, Navigate, useNavigate } from "react-router-dom";
 import Home from "./pages/Home";
 import Blogs from './pages/Blogs';
 import BlogPostPage from './pages/Page';
@@ -20,11 +20,16 @@ import Contact from './pages/contact';
 import { ChevronDownIcon } from 'lucide-react';
 import { Menu } from '@headlessui/react';
 import { useMemberSession } from './context/useMemberSession';
+import { signOut } from 'firebase/auth';
+import { auth } from './lib/firebase';
 
 const memberTypeLabels = { current: '現役', alumni: 'Alumni' };
 
 function App() {
   const [isOpen, setOpen] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  const [loggingOut, setLoggingOut] = useState(false);
+  const navigate = useNavigate();
   const { session } = useMemberSession();
   const isMember = session.kind === 'eligible';
   const checkingMember = session.kind === 'loading';
@@ -36,9 +41,23 @@ function App() {
   const handlemenuToggle = () => {
     setOpen(!isOpen);
   };
+  async function handleLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError('');
+    try {
+      await signOut(auth);
+      setOpen(false);
+      navigate('/login');
+    } catch (caught) {
+      setLogoutError(`ログアウトできませんでした。（${caught.code || 'unknown'}）`);
+    } finally {
+      setLoggingOut(false);
+    }
+  }
   return (
     <div className="relative">
-      <button onClick={handlemenuToggle} type="button" aria-label="メニューボタン" className="z-40 space-y-2 fixed top-5 right-5 md:hidden">
+      <button onClick={handlemenuToggle} type="button" aria-label="メニューボタン" className="z-40 space-y-2 fixed top-5 right-5 lg:hidden">
         <div className={isOpen ? 'w-8 h-0.5 bg-gray-400 translate-y-2.5 rotate-45 transition duration-500 ease-in-out' :
           'w-8 h-0.5 bg-gray-400 transition duration-500 ease-in-out'} />
         <div className={isOpen ? 'opacity-0 transition duration-500 ease-in-out' : 'w-8 h-0.5 bg-gray-400 transition duration-500 ease-in-out'} />
@@ -79,10 +98,13 @@ function App() {
 
               </li>
               <li className="p-3 w-full text-center text-base font-medium border-t border-gray-200">
-                <Link to={memberLink} onClick={() => setOpen(false)} className="flex min-w-0 flex-col items-center text-gray-600 hover:text-cyan-500 transition-colors" title={memberDetail ? `${memberName}｜${memberDetail}` : memberName}>
-                  <span className="max-w-full truncate">{memberName}</span>
-                  {memberDetail && <span className="max-w-full truncate text-xs font-normal">{memberDetail}</span>}
-                </Link>
+                <div className="flex min-w-0 items-center justify-center gap-3">
+                  <Link to={memberLink} onClick={() => setOpen(false)} className="flex min-w-0 flex-col items-center text-gray-600 hover:text-cyan-500 transition-colors" title={memberDetail ? `${memberName}｜${memberDetail}` : memberName}>
+                    <span className="max-w-full truncate">{memberName}</span>
+                    {memberDetail && <span className="max-w-full truncate text-xs font-normal">{memberDetail}</span>}
+                  </Link>
+                  {isMember && <button type="button" onClick={handleLogout} disabled={loggingOut} className="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-[#355070] disabled:opacity-50">{loggingOut ? '処理中…' : 'ログアウト'}</button>}
+                </div>
               </li>
             </ul>
             <div className="mt-4 text-sm text-gray-400">
@@ -92,7 +114,7 @@ function App() {
         </nav>
       ) : null}
       {/* ヘッダーセクション */}
-      <header className="py-6 hidden md:block">
+      <header className="py-6 hidden lg:block">
         <nav className="container mx-auto px-4">
           <div className="flex items-center justify-between">
             <Link to="/" className="righteous-regular text-[#1c1e56] text-3xl font-bold">
@@ -144,14 +166,19 @@ function App() {
               <Link to='/contact' className="text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60">
                 お問い合わせ
               </Link>
-              <Link to={memberLink} className="inline-flex max-w-44 min-w-0 flex-col text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60" title={memberDetail ? `${memberName}｜${memberDetail}` : memberName}>
-                <span className="truncate">{memberName}</span>
-                {memberDetail && <span className="truncate text-xs font-normal">{memberDetail}</span>}
-              </Link>
+              <div className="flex min-w-0 items-center gap-2">
+                <Link to={memberLink} className="inline-flex max-w-44 min-w-0 flex-col text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60" title={memberDetail ? `${memberName}｜${memberDetail}` : memberName}>
+                  <span className="truncate">{memberName}</span>
+                  {memberDetail && <span className="truncate text-xs font-normal">{memberDetail}</span>}
+                </Link>
+                {isMember && <button type="button" onClick={handleLogout} disabled={loggingOut} className="shrink-0 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-[#355070] hover:bg-slate-50 disabled:opacity-50">{loggingOut ? '処理中…' : 'ログアウト'}</button>}
+              </div>
             </div>
           </div>
+          {logoutError && <p role="alert" className="mt-3 text-right text-sm text-red-700">{logoutError}</p>}
         </nav>
       </header>
+      {logoutError && <p role="alert" className="px-4 text-center text-sm text-red-700 lg:hidden">{logoutError}</p>}
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<Home />} />

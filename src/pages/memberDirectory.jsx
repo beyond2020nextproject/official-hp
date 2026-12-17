@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
+import { ArrowRight, X } from 'lucide-react';
 import { readSharedProfiles } from '../lib/memberSharedProfiles';
+import MemberProfileCard from '../components/MemberProfileCard';
 
 const typeLabels = { current: '現役', alumni: 'Alumni' };
 const filters = [
@@ -10,9 +12,9 @@ const filters = [
   { value: 'alumni', label: 'Alumni' },
 ];
 
-function MemberSummary({ profile, query }) {
+function MemberSummary({ profile, onOpen }) {
   const tags = [...(profile.interests || []), ...(profile.strengths || [])].slice(0, 3);
-  return <Link to={`/members/${encodeURIComponent(profile.uid)}${query}`} className="group flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-colors hover:border-[#355070] hover:bg-slate-50">
+  return <button type="button" onClick={() => onOpen(profile)} className="group flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-colors hover:border-[#355070] hover:bg-slate-50">
     <div className="flex items-start gap-3">
       <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#eef1f8] text-lg font-bold text-[#1c1e56]" aria-hidden="true">{profile.name?.trim().slice(0, 1) || 'B'}</div>
       <div className="min-w-0 flex-1">
@@ -24,12 +26,13 @@ function MemberSummary({ profile, query }) {
     {profile.bio && <p className="mt-2 line-clamp-2 whitespace-pre-wrap break-words text-sm leading-6 text-slate-600">{profile.bio}</p>}
     {tags.length > 0 && <div className="mt-4 flex flex-wrap gap-2">{tags.map((item, index) => <span key={`${item.tag}-${index}`} className="max-w-full break-words rounded-full bg-[#eef1f8] px-3 py-1 text-xs font-semibold text-[#355070]">{item.tag}</span>)}</div>}
     <span className="mt-auto inline-flex items-center gap-1 pt-5 text-sm font-semibold text-[#355070]">プロフィールを見る <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" aria-hidden="true" /></span>
-  </Link>;
+  </button>;
 }
 
 export default function MemberDirectory() {
   const [profiles, setProfiles] = useState([]);
   const [state, setState] = useState('loading');
+  const [selectedProfile, setSelectedProfile] = useState(null);
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get('q') || '';
   const filter = ['current', 'alumni'].includes(searchParams.get('type')) ? searchParams.get('type') : 'all';
@@ -82,7 +85,21 @@ export default function MemberDirectory() {
       <p role="status" className="mt-6 text-sm text-slate-600">{visible.length}人のプロフィール</p>
       {profiles.length === 0 ? <div className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 text-slate-700"><p>まだ公開中のプロフィールはありません。</p><Link to="/account/profile" className="mt-3 inline-block text-sm font-semibold text-[#355070] underline">自分のプロフィールを見る</Link></div>
         : visible.length === 0 ? <p className="mt-4 rounded-2xl border border-slate-200 bg-white p-6 text-slate-600">一致するプロフィールはありません。検索語や会員区分を変えてみてください。</p>
-          : <div className="mt-4 grid gap-4 md:grid-cols-2">{visible.map((profile) => <MemberSummary key={profile.uid} profile={profile} query={searchParams.toString() ? `?${searchParams}` : ''} />)}</div>}
+          : <div className="mt-4 grid gap-4 md:grid-cols-2">{visible.map((profile) => <MemberSummary key={profile.uid} profile={profile} onOpen={setSelectedProfile} />)}</div>}
     </>}
+    <Dialog open={Boolean(selectedProfile)} onClose={() => setSelectedProfile(null)} className="relative z-50">
+      <div className="fixed inset-0 bg-slate-950/60" aria-hidden="true" />
+      <div className="fixed inset-0 overflow-y-auto p-3 sm:p-6">
+        <div className="flex min-h-full items-center justify-center">
+          <DialogPanel className="w-full max-w-3xl rounded-2xl bg-white p-3 shadow-xl sm:p-5">
+            <div className="mb-3 flex items-center justify-between gap-3 px-1">
+              <DialogTitle className="text-lg font-bold text-[#1c1e56]">会員プロフィール</DialogTitle>
+              <button type="button" onClick={() => setSelectedProfile(null)} aria-label="プロフィールを閉じる" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-[#355070] hover:bg-slate-100"><X className="h-5 w-5" aria-hidden="true" /></button>
+            </div>
+            {selectedProfile && <MemberProfileCard profile={selectedProfile} />}
+          </DialogPanel>
+        </div>
+      </div>
+    </Dialog>
   </div>;
 }
