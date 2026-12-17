@@ -69,7 +69,7 @@ export default function SelfProfileEditor({ member }) {
 
   const name = member?.name || '氏名未登録';
   return <section className="mt-8" aria-labelledby="self-profile-heading">
-    <h2 id="self-profile-heading" className="text-xl font-bold text-[#1c1e56]">自分のプロフィール</h2>
+    <h1 id="self-profile-heading" className="text-2xl font-bold text-[#1c1e56]">自分のプロフィール</h1>
     <p className="mt-1 text-sm text-slate-600">鉛筆マークから各項目を編集できます。公開を選ぶまでは自分だけが閲覧できます。</p>
     {state === 'loading' && <p role="status" className="mt-5">プロフィールを読み込んでいます…</p>}
     {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}</p>}
@@ -83,7 +83,7 @@ export default function SelfProfileEditor({ member }) {
         <div className="flex items-center gap-4 border-b border-slate-200 pb-5">
           <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#eef1f8] text-2xl font-bold text-[#1c1e56]" aria-hidden="true">{name.trim().slice(0, 1)}</div>
           <div className="min-w-0">
-            <h3 className="break-words text-xl font-bold text-[#1c1e56]">{name}</h3>
+            <h2 className="break-words text-xl font-bold text-[#1c1e56]">{name}</h2>
             {member?.furigana && <p className="mt-1 text-sm text-slate-500">{member.furigana}</p>}
             <div className="mt-2 flex flex-wrap gap-2">
               {member?.memberTypes?.map((type) => typeLabels[type] && <span key={type} className="rounded-full bg-[#eef1f8] px-3 py-1 text-xs font-semibold text-[#355070]">{typeLabels[type]}</span>)}
@@ -94,7 +94,7 @@ export default function SelfProfileEditor({ member }) {
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
           {profileFields.map(({ key, label, kind, limit, hint }) => <div key={key} className={key === 'bio' || key === 'currentActivity' ? 'sm:col-span-2' : ''}>
             <div className="inline-flex items-center gap-1">
-              <h4 className="text-xs font-semibold text-orange-700">{label}</h4>
+              <h3 className="text-xs font-semibold text-orange-700">{label}</h3>
               {editingKey !== key && <button type="button" onClick={() => startEdit(key)} disabled={state === 'saving' || editingKey !== null} aria-label={`${label}を編集`} title={`${label}を編集`} className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-full text-[#355070] hover:bg-[#eef1f8] disabled:opacity-40"><Pencil className="h-4 w-4" aria-hidden="true" /></button>}
             </div>
             {editingKey === key ? <form onSubmit={saveField} className="mt-1">

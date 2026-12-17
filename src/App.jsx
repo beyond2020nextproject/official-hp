@@ -6,6 +6,10 @@ import BlogPostPage from './pages/Page';
 import Login from './pages/login';
 import Account from './pages/account';
 import MemberDirectory from './pages/memberDirectory';
+import MemberProfileDetail from './pages/memberProfileDetail';
+import OwnProfile from './pages/ownProfile';
+import MemberInfo from './pages/memberInfo';
+import MemberAreaLayout from './components/MemberAreaLayout';
 import { SiX, SiFacebook, SiInstagram } from '@icons-pack/react-simple-icons';
 import Member from './pages/member';
 import { useState } from 'react';
@@ -62,7 +66,7 @@ function App() {
               <Link to="/member">運営メンバー紹介</Link>
             </li>
             {isMember && <li className="p-3 w-full text-center text-lg font-semibold hover:text-[#355070] border-b border-gray-300 hover:bg-gray-100 transition-colors">
-              <Link to="/members" onClick={() => setOpen(false)}>会員プロフィール</Link>
+              <Link to="/members" onClick={() => setOpen(false)}>会員を探す</Link>
             </li>}
             <li className="p-3 w-full text-center text-lg font-semibold hover:text-[#355070] hover:bg-gray-100 transition-colors">
               <Link to="/contact">お問い合わせ</Link>
@@ -136,7 +140,7 @@ function App() {
               <Link to="/member" className="text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60">
                 運営メンバー紹介
               </Link>
-              {isMember && <Link to="/members" className="text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60">会員プロフィール</Link>}
+              {isMember && <Link to="/members" className="text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60">会員を探す</Link>}
               <Link to='/contact' className="text-sm font-medium text-[#3E5465] transition duration-200 hover:opacity-60">
                 お問い合わせ
               </Link>
@@ -157,9 +161,14 @@ function App() {
         <Route path="/project" element={<Project />} />
         <Route path="/about" element={<About />} />
         <Route path="/login" element={<Login />} />
-        <Route path="/account" element={<Account />} />
-        <Route path="/members" element={<MemberDirectory />} />
-        <Route path="/profile" element={<Navigate to="/account" replace />} />
+        <Route element={<MemberAreaLayout />}>
+          <Route path="/account" element={<Account />} />
+          <Route path="/account/profile" element={<OwnProfile />} />
+          <Route path="/account/info" element={<MemberInfo />} />
+          <Route path="/members" element={<MemberDirectory />} />
+          <Route path="/members/:uid" element={<MemberProfileDetail />} />
+        </Route>
+        <Route path="/profile" element={<Navigate to="/account/profile" replace />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/obog" element={<Navigate to="/account" replace />} />
         <Route path="/_legacy/login" element={<Navigate to="/login" replace />} />

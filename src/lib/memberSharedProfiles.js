@@ -76,3 +76,10 @@ export async function readSharedProfiles() {
   }
   return profiles.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
 }
+
+export async function readSharedProfile(uid) {
+  requireIdentity();
+  if (!uid || uid.includes('/')) return null;
+  const snapshot = await getDocFromServer(sharedRef(uid));
+  return snapshot.exists() ? snapshot.data() : null;
+}
