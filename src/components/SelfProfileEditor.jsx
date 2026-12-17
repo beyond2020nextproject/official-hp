@@ -75,7 +75,10 @@ export default function SelfProfileEditor({ member }) {
     {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-800">{error}</p>}
     {notice && <p role="status" className="mt-5 rounded-xl bg-green-50 p-4 text-sm text-green-800">{notice}</p>}
     {state !== 'loading' && state !== 'loadError' && <article className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="自分のプロフィールカード">
-      <div className="bg-gradient-to-r from-[#1c1e56] to-[#355070] px-5 py-4 text-xs font-bold tracking-widest text-white">BEYOND MEMBER</div>
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#1c1e56] to-[#355070] px-5 py-4 text-xs font-bold tracking-widest text-white">
+        <span>BEYOND MEMBER</span>
+        <MemberSharing member={member} values={values} canPublish={state === 'ready' && editingKey === null} />
+      </div>
       <div className="p-5 sm:p-7">
         <div className="flex items-center gap-4 border-b border-slate-200 pb-5">
           <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#eef1f8] text-2xl font-bold text-[#1c1e56]" aria-hidden="true">{name.trim().slice(0, 1)}</div>
@@ -115,6 +118,5 @@ export default function SelfProfileEditor({ member }) {
         </div>
       </div>
     </article>}
-    {state !== 'loading' && state !== 'loadError' && <MemberSharing member={member} values={values} canPublish={state === 'ready' && editingKey === null} />}
   </section>;
 }
