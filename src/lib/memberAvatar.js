@@ -6,7 +6,7 @@ export const avatarColors = ['#eef1f8', '#fce7db', '#e0f2ef', '#f4e8f3', '#fff1c
 export const defaultAvatar = { kind: 'initial', text: '', color: avatarColors[0], imageData: '' };
 const MAX_IMAGE_BYTES = 40 * 1024;
 const MAX_SOURCE_BYTES = 10 * 1024 * 1024;
-const imagePattern = /^data:image\/webp;base64,[A-Za-z0-9+/]+={0,2}$/;
+const imagePattern = /^data:image\/(?:webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 function privateRef(uid) {
   if (!db || !uid) throw new Error('AVATAR_UNAVAILABLE');
@@ -90,12 +90,22 @@ export function clearSharedAvatarCache(uid) {
   for (const key of sharedCache.keys()) if (key.startsWith(`${uid}:`)) sharedCache.delete(key);
 }
 
-function imageToWebp(file, size, quality, crop) {
+function loadImage(file) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const image = new Image();
     image.onload = () => {
       URL.revokeObjectURL(url);
+      resolve(image);
+    };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('AVATAR_IMAGE_DECODE_FAILED')); };
+    image.src = url;
+  });
+}
+
+function imageToBlob(image, size, quality, crop, type) {
+  return new Promise((resolve, reject) => {
+    try {
       const canvas = document.createElement('canvas');
       canvas.width = size;
       canvas.height = size;
@@ -103,11 +113,15 @@ function imageToWebp(file, size, quality, crop) {
       if (!context) { reject(new Error('AVATAR_IMAGE_CONVERT_FAILED')); return; }
       const side = Math.min(image.naturalWidth, image.naturalHeight);
       const source = crop || { x: (image.naturalWidth - side) / 2, y: (image.naturalHeight - side) / 2, size: side };
+      if (type === 'image/jpeg') {
+        context.fillStyle = '#ffffff';
+        context.fillRect(0, 0, size, size);
+      }
       context.drawImage(image, source.x, source.y, source.size, source.size, 0, 0, size, size);
-      canvas.toBlob((blob) => blob?.type === 'image/webp' ? resolve(blob) : reject(new Error('AVATAR_IMAGE_CONVERT_FAILED')), 'image/webp', quality);
-    };
-    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('AVATAR_IMAGE_DECODE_FAILED')); };
-    image.src = url;
+      canvas.toBlob(resolve, type, quality);
+    } catch {
+      reject(new Error('AVATAR_IMAGE_CONVERT_FAILED'));
+    }
   });
 }
 
@@ -119,9 +133,16 @@ export function validateAvatarSource(file) {
 
 export async function prepareAvatarImage(file, crop) {
   validateAvatarSource(file);
+  const image = await loadImage(file);
+  let format = 'image/webp';
   for (const size of [256, 192, 160]) {
     for (const quality of [0.8, 0.65, 0.5]) {
-      const blob = await imageToWebp(file, size, quality, crop);
+      let blob = await imageToBlob(image, size, quality, crop, format);
+      if (format === 'image/webp' && blob?.type !== 'image/webp') {
+        format = 'image/jpeg';
+        blob = await imageToBlob(image, size, quality, crop, format);
+      }
+      if (blob?.type !== format) throw new Error('AVATAR_IMAGE_FORMAT_UNSUPPORTED');
       if (blob.size > MAX_IMAGE_BYTES) continue;
       return new Promise((resolve, reject) => {
         const reader = new FileReader();

@@ -289,7 +289,7 @@ service cloud.firestore {
         && data.color in ['#eef1f8', '#fce7db', '#e0f2ef', '#f4e8f3', '#fff1c7']
         && data.imageData is string && data.imageData.size() <= 55000
         && (data.kind == 'image'
-          ? data.text == '' && data.imageData.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')
+          ? data.text == '' && data.imageData.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/]+={0,2}$')
           : data.imageData == '')
         && data.updatedAt == request.time;
     }

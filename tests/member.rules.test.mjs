@@ -211,6 +211,7 @@ test('アイコン画像は公開前には本人のみ、公開後の保存は�
     await assertFails(setDoc(sharedAvatar, avatar));
     await assertFails(setDoc(privateAvatar, { ...avatar, imageData: 'data:image/svg+xml;base64,PHN2Zz4=' }));
     await assertFails(setDoc(privateAvatar, { ...avatar, imageData: 'data:image/webp;base64,' + 'A'.repeat(55_000) }));
+    await assertSucceeds(setDoc(privateAvatar, { ...avatar, imageData: 'data:image/jpeg;base64,/9j/' }));
 
     const publish = writeBatch(owner);
     publish.set(doc(owner, 'memberSharedProfileMeta', 'owner'), { email: 'owner@example.test', memberId: '100001' });
@@ -221,6 +222,8 @@ test('アイコン画像は公開前には本人のみ、公開後の保存は�
     publish.set(sharedAvatar, avatar);
     await assertSucceeds(publish.commit());
     assert.equal((await assertSucceeds(getDoc(doc(viewer, 'memberSharedAvatars', 'owner')))).data().imageData, imageData);
+    await assertSucceeds(setDoc(sharedAvatar, { ...avatar, imageData: 'data:image/jpeg;base64,/9j/' }));
+    assert.equal((await getDoc(doc(viewer, 'memberSharedAvatars', 'owner'))).data().imageData, 'data:image/jpeg;base64,/9j/');
     const savePublishedAvatar = writeBatch(owner);
     savePublishedAvatar.set(privateAvatar, { kind: 'text', text: '森', color: '#e0f2ef', imageData: '', updatedAt: serverTimestamp() });
     savePublishedAvatar.set(doc(owner, 'memberSharedProfiles', 'owner'), {

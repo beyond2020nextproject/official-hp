@@ -49,6 +49,8 @@ export default function AvatarCropDialog({ file, onConfirm, onCancel }) {
     } catch (caught) {
       setError(caught.message === 'AVATAR_IMAGE_TOO_LARGE'
         ? '画像をアイコン用の容量まで小さくできませんでした。別の画像を試してください。'
+        : caught.message === 'AVATAR_IMAGE_FORMAT_UNSUPPORTED'
+          ? 'この端末で保存用画像を作成できませんでした。ブラウザーを更新して再度お試しください。'
         : '画像を変換できませんでした。別の画像を試してください。');
       setBusy(false);
     }
