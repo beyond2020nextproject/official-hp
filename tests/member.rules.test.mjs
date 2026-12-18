@@ -133,6 +133,20 @@ test('会員向けプロフィールは本人の公開操作後だけ閲覧で�
     assert.equal('email' in shared, false);
     assert.equal('memberId' in shared, false);
     assert.equal((await assertSucceeds(getDocs(query(collection(viewer, 'memberSharedProfileIndex'), limit(50))))).size, 1);
+    const savePublishedField = writeBatch(owner);
+    savePublishedField.set(doc(owner, 'memberSelfProfiles', 'owner'), {
+      affiliation: '更新後の所属', bio: '非公開本文', interests: [], strengths: [], currentActivity: '', updatedAt: serverTimestamp(),
+    });
+    savePublishedField.set(profile, { ...values, affiliation: '更新後の所属', updatedAt: serverTimestamp() });
+    await assertSucceeds(savePublishedField.commit());
+    assert.equal((await getDoc(doc(viewer, 'memberSharedProfiles', 'owner'))).data().affiliation, '更新後の所属');
+    const invalidSave = writeBatch(owner);
+    invalidSave.set(doc(owner, 'memberSelfProfiles', 'owner'), {
+      affiliation: '反映されない', bio: '非公開本文', interests: [], strengths: [], currentActivity: '', updatedAt: serverTimestamp(),
+    });
+    invalidSave.set(profile, { ...values, affiliation: '反映されない', email: '漏えい', updatedAt: serverTimestamp() });
+    await assertFails(invalidSave.commit());
+    assert.equal((await getDoc(doc(owner, 'memberSelfProfiles', 'owner'))).data().affiliation, '更新後の所属');
     await assertSucceeds(setDoc(profile, {
       ...values,
       interests: Array.from({ length: 5 }, (_, i) => ({ tag: `関心${i}`, description: '一言' })),
@@ -176,7 +190,7 @@ test('会員向けプロフィールは本人の公開操作後だけ閲覧で�
   }
 });
 
-test('アイコン画像は本人保存と明示公開を分離し、公開停止後は読めない', async () => {
+test('アイコン画像は公開前には本人のみ、公開後の保存は会員向けにも反映できる', async () => {
   const environment = await initializeTestEnvironment({ projectId: 'demo-beyond-login', firestore: { rules } });
   const imageData = 'data:image/webp;base64,UklGRg==';
   const avatar = { kind: 'image', text: '', color: '#eef1f8', imageData, updatedAt: serverTimestamp() };
@@ -207,6 +221,14 @@ test('アイコン画像は本人保存と明示公開を分離し、公開停�
     publish.set(sharedAvatar, avatar);
     await assertSucceeds(publish.commit());
     assert.equal((await assertSucceeds(getDoc(doc(viewer, 'memberSharedAvatars', 'owner')))).data().imageData, imageData);
+    const savePublishedAvatar = writeBatch(owner);
+    savePublishedAvatar.set(privateAvatar, { kind: 'text', text: '森', color: '#e0f2ef', imageData: '', updatedAt: serverTimestamp() });
+    savePublishedAvatar.set(doc(owner, 'memberSharedProfiles', 'owner'), {
+      uid: 'owner', name: '公開会員', memberTypes: ['current'], organizerRoles: [], affiliation: '', bio: '', interests: [], strengths: [], currentActivity: '', updatedAt: serverTimestamp(),
+    });
+    savePublishedAvatar.set(sharedAvatar, { kind: 'text', text: '森', color: '#e0f2ef', imageData: '', updatedAt: serverTimestamp() });
+    await assertSucceeds(savePublishedAvatar.commit());
+    assert.equal((await getDoc(doc(viewer, 'memberSharedAvatars', 'owner'))).data().text, '森');
     await assertFails(getDoc(doc(anonymous, 'memberSharedAvatars', 'owner')));
     await assertFails(getDocs(collection(viewer, 'memberSharedAvatars')));
 

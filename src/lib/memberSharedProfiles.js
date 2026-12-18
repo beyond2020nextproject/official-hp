@@ -3,7 +3,7 @@ import {
   serverTimestamp, startAfter, writeBatch,
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
-import { normalizeTags } from './selfProfile';
+import { sharedProfileData } from './selfProfile';
 import { clearSharedAvatarCache, defaultAvatar, validateAvatar } from './memberAvatar';
 
 function requireIdentity() {
@@ -26,18 +26,7 @@ export async function publishOwnProfile(member, values, avatar = defaultAvatar) 
   const { uid, email } = requireIdentity();
   const publishedAvatar = validateAvatar(avatar);
   const alreadyPublished = (await getDocFromServer(sharedRef(uid))).exists();
-  const data = {
-    uid,
-    name: member.name,
-    memberTypes: member.memberTypes,
-    organizerRoles: member.organizerRoles,
-    affiliation: values.affiliation,
-    bio: values.bio,
-    interests: normalizeTags(values.interests),
-    strengths: normalizeTags(values.strengths),
-    currentActivity: values.currentActivity,
-    updatedAt: serverTimestamp(),
-  };
+  const data = sharedProfileData(uid, member, values);
   const batch = writeBatch(db);
   batch.set(doc(db, 'memberSharedProfileMeta', uid), { email, memberId: member.memberId });
   batch.set(sharedRef(uid), data);

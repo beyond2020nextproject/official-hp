@@ -1,5 +1,6 @@
-import { doc, getDocFromServer, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDocFromServer, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { sharedProfileData } from './selfProfile';
 
 export const avatarColors = ['#eef1f8', '#fce7db', '#e0f2ef', '#f4e8f3', '#fff1c7'];
 export const defaultAvatar = { kind: 'initial', text: '', color: avatarColors[0], imageData: '' };
@@ -46,9 +47,20 @@ export async function readOwnAvatar(uid) {
   return snapshot.exists() ? normalizeAvatar(snapshot.data()) : { ...defaultAvatar };
 }
 
-export async function saveOwnAvatar(uid, value) {
+export async function saveOwnAvatar(uid, value, published = false, member = null, values = null) {
   const avatar = validateAvatar(value);
-  await setDoc(privateRef(uid), { ...avatar, updatedAt: serverTimestamp() });
+  if (published) {
+    if (!member || !values) throw new Error('AVATAR_MEMBER_REQUIRED');
+    const batch = writeBatch(db);
+    batch.set(privateRef(uid), { ...avatar, updatedAt: serverTimestamp() });
+    batch.set(doc(db, 'memberSharedProfiles', uid), sharedProfileData(uid, member, values));
+    if (avatar.kind === 'initial') batch.delete(sharedRef(uid));
+    else batch.set(sharedRef(uid), { ...avatar, updatedAt: serverTimestamp() });
+    await batch.commit();
+    clearSharedAvatarCache(uid);
+  } else {
+    await setDoc(privateRef(uid), { ...avatar, updatedAt: serverTimestamp() });
+  }
   return readOwnAvatar(uid);
 }
 
@@ -78,7 +90,7 @@ export function clearSharedAvatarCache(uid) {
   for (const key of sharedCache.keys()) if (key.startsWith(`${uid}:`)) sharedCache.delete(key);
 }
 
-function imageToWebp(file, size, quality) {
+function imageToWebp(file, size, quality, crop) {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const image = new Image();
@@ -88,26 +100,33 @@ function imageToWebp(file, size, quality) {
       canvas.width = size;
       canvas.height = size;
       const context = canvas.getContext('2d');
-      if (!context) { reject(new Error('AVATAR_IMAGE_INVALID')); return; }
+      if (!context) { reject(new Error('AVATAR_IMAGE_CONVERT_FAILED')); return; }
       const side = Math.min(image.naturalWidth, image.naturalHeight);
-      context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size);
-      canvas.toBlob((blob) => blob?.type === 'image/webp' ? resolve(blob) : reject(new Error('AVATAR_IMAGE_INVALID')), 'image/webp', quality);
+      const source = crop || { x: (image.naturalWidth - side) / 2, y: (image.naturalHeight - side) / 2, size: side };
+      context.drawImage(image, source.x, source.y, source.size, source.size, 0, 0, size, size);
+      canvas.toBlob((blob) => blob?.type === 'image/webp' ? resolve(blob) : reject(new Error('AVATAR_IMAGE_CONVERT_FAILED')), 'image/webp', quality);
     };
-    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('AVATAR_IMAGE_INVALID')); };
+    image.onerror = () => { URL.revokeObjectURL(url); reject(new Error('AVATAR_IMAGE_DECODE_FAILED')); };
     image.src = url;
   });
 }
 
-export async function prepareAvatarImage(file) {
-  if (!file || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > MAX_SOURCE_BYTES) throw new Error('AVATAR_IMAGE_INVALID');
+export function validateAvatarSource(file) {
+  if (!file || file.size === 0) throw new Error('AVATAR_IMAGE_EMPTY');
+  if (file.size > MAX_SOURCE_BYTES) throw new Error('AVATAR_IMAGE_SOURCE_TOO_LARGE');
+  if (!file.type.startsWith('image/') && !/\.(heic|heif|jpe?g|png|webp)$/i.test(file.name)) throw new Error('AVATAR_IMAGE_TYPE_UNSUPPORTED');
+}
+
+export async function prepareAvatarImage(file, crop) {
+  validateAvatarSource(file);
   for (const size of [256, 192, 160]) {
     for (const quality of [0.8, 0.65, 0.5]) {
-      const blob = await imageToWebp(file, size, quality);
+      const blob = await imageToWebp(file, size, quality, crop);
       if (blob.size > MAX_IMAGE_BYTES) continue;
       return new Promise((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
-        reader.onerror = () => reject(new Error('AVATAR_IMAGE_INVALID'));
+        reader.onerror = () => reject(new Error('AVATAR_IMAGE_CONVERT_FAILED'));
         reader.readAsDataURL(blob);
       });
     }

@@ -1,4 +1,4 @@
-import { doc, getDocFromServer, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDocFromServer, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 
 export const emptyProfile = {
@@ -31,6 +31,21 @@ export function normalizeTags(value) {
   }));
 }
 
+export function sharedProfileData(uid, member, values) {
+  return {
+    uid,
+    name: member.name,
+    memberTypes: member.memberTypes,
+    organizerRoles: member.organizerRoles,
+    affiliation: values.affiliation,
+    bio: values.bio,
+    interests: normalizeTags(values.interests),
+    strengths: normalizeTags(values.strengths),
+    currentActivity: values.currentActivity,
+    updatedAt: serverTimestamp(),
+  };
+}
+
 export async function readOwnProfile(uid) {
   const snapshot = await getDocFromServer(profileRef(uid));
   if (!snapshot.exists()) return { ...emptyProfile };
@@ -40,7 +55,7 @@ export async function readOwnProfile(uid) {
     : typeof data[key] === 'string' ? data[key] : '']));
 }
 
-export async function saveOwnProfile(uid, values) {
+export async function saveOwnProfile(uid, values, published = false, member = null) {
   const data = Object.fromEntries(profileFields.map(({ key, kind, limit }) => {
     if (kind === 'tags') {
       if (Array.isArray(values[key]) && values[key].some((item) => !String(item?.tag || '').trim() && String(item?.description || '').trim())) throw new Error('PROFILE_TAG_REQUIRED');
@@ -52,6 +67,14 @@ export async function saveOwnProfile(uid, values) {
     if (value.length > limit) throw new Error('PROFILE_TOO_LONG');
     return [key, value];
   }));
-  await setDoc(profileRef(uid), { ...data, updatedAt: serverTimestamp() });
+  if (published) {
+    if (!member) throw new Error('PROFILE_MEMBER_REQUIRED');
+    const batch = writeBatch(db);
+    batch.set(profileRef(uid), { ...data, updatedAt: serverTimestamp() });
+    batch.set(doc(db, 'memberSharedProfiles', uid), sharedProfileData(uid, member, data));
+    await batch.commit();
+  } else {
+    await setDoc(profileRef(uid), { ...data, updatedAt: serverTimestamp() });
+  }
   return readOwnProfile(uid);
 }

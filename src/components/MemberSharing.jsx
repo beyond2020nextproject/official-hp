@@ -1,55 +1,25 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { publishOwnProfile, readOwnSharedProfile, withdrawOwnProfile } from '../lib/memberSharedProfiles';
-import { defaultAvatar, readOwnSharedAvatar } from '../lib/memberAvatar';
+import { publishOwnProfile, withdrawOwnProfile } from '../lib/memberSharedProfiles';
 
-const sharedKeys = ['affiliation', 'bio', 'interests', 'strengths', 'currentActivity'];
-
-function isOutdated(published, publishedAvatar, member, values, avatar) {
-  if (!published) return false;
-  if (published.name !== member.name) return true;
-  if (JSON.stringify(published.memberTypes) !== JSON.stringify(member.memberTypes)) return true;
-  if (JSON.stringify(published.organizerRoles) !== JSON.stringify(member.organizerRoles)) return true;
-  if (JSON.stringify(publishedAvatar) !== JSON.stringify(avatar)) return true;
-  return sharedKeys.some((key) => JSON.stringify(published[key]) !== JSON.stringify(values[key]));
-}
-
-export default function MemberSharing({ member, values, avatar, canPublish }) {
-  const [published, setPublished] = useState(null);
-  const [publishedAvatar, setPublishedAvatar] = useState({ ...defaultAvatar });
-  const [state, setState] = useState('loading');
+export default function MemberSharing({ member, values, avatar, published, onPublishedChange, canPublish }) {
+  const [state, setState] = useState('ready');
   const [agreed, setAgreed] = useState(false);
   const [modalMode, setModalMode] = useState(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    let cancelled = false;
-    Promise.all([readOwnSharedProfile(), readOwnSharedAvatar()]).then(([profile, savedAvatar]) => {
-      if (cancelled) return;
-      setPublished(profile);
-      setPublishedAvatar(savedAvatar);
-      setState('ready');
-    }).catch(() => {
-      if (cancelled) return;
-      setError('公開状態を確認できませんでした。再読み込みしてください。');
-      setState('error');
-    });
-    return () => { cancelled = true; };
-  }, []);
-
   async function publish() {
-    if (state !== 'ready' || !canPublish || !modalMode || !agreed) return;
+    if (state !== 'ready' || !canPublish || !modalMode || !agreed || published) return;
     setState('saving');
     setError('');
     setNotice('');
     try {
       const profile = await publishOwnProfile(member, values, avatar);
-      setPublished(profile);
-      setPublishedAvatar(avatar);
+      onPublishedChange(profile);
       setAgreed(false);
       setModalMode(null);
-      setNotice(modalMode === 'update' ? '公開内容を更新しました。' : '会員向けに公開しました。');
+      setNotice('会員向けに公開しました。');
       setState('ready');
     } catch (caught) {
       setError(`公開結果を確認できませんでした。再読み込みして確認してください。（${caught.code || 'SHARE_FAILED'}）`);
@@ -64,8 +34,7 @@ export default function MemberSharing({ member, values, avatar, canPublish }) {
     setNotice('');
     try {
       await withdrawOwnProfile();
-      setPublished(null);
-      setPublishedAvatar({ ...defaultAvatar });
+      onPublishedChange(null);
       setAgreed(false);
       setNotice('会員向け公開を停止しました。');
       setState('ready');
@@ -97,8 +66,6 @@ export default function MemberSharing({ member, values, avatar, canPublish }) {
         <option value="private">非公開</option>
         <option value="public">公開</option>
       </select>
-      {published && isOutdated(published, publishedAvatar, member, values, avatar) && <button type="button" onClick={() => openConfirmation('update')} disabled={state !== 'ready' || !canPublish} className="min-h-10 rounded-lg border border-white/60 px-3 text-xs font-semibold text-white disabled:opacity-60">公開内容を更新</button>}
-      {state === 'loading' && <span role="status" className="text-xs font-normal">確認中…</span>}
       {state === 'saving' && <span role="status" className="text-xs font-normal">処理中…</span>}
       {notice && <span role="status" className="w-full text-right text-xs font-normal">{notice}</span>}
       {error && <span role="alert" className="w-full max-w-sm text-right text-xs font-normal">{error}</span>}
@@ -108,11 +75,10 @@ export default function MemberSharing({ member, values, avatar, canPublish }) {
         <h2 id="sharing-heading" className="text-xl font-bold text-[#1c1e56]">会員向け公開</h2>
         <p className="mt-4 text-sm leading-6 text-slate-600">氏名・会員区分・役職・アイコンと、このプロフィールの5項目をログイン済みの会員に見せられます。登録メール・会員IDは公開しません。</p>
         <p className="mt-5 text-sm font-semibold">{published ? '現在、会員向けに公開中です。' : '現在は公開していません。'}</p>
-        {modalMode === 'update' && <p className="mt-2 text-sm text-slate-600">変更した内容を会員向けに反映します。</p>}
         {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
         <label className="mt-5 flex items-start gap-3 text-sm text-slate-700"><input type="checkbox" autoFocus checked={agreed} onChange={(event) => setAgreed(event.target.checked)} disabled={state !== 'ready'} className="mt-1" />上記の内容をBeyondのログイン済み会員に公開する</label>
         <div className="mt-5 flex flex-wrap gap-3">
-          <button type="button" onClick={publish} disabled={state !== 'ready' || !canPublish || !agreed} className="min-h-11 rounded-lg bg-[#1c1e56] px-4 text-sm font-semibold text-white disabled:opacity-50">{state === 'saving' ? '処理中…' : modalMode === 'update' ? '公開内容を更新する' : '会員向けに公開する'}</button>
+          <button type="button" onClick={publish} disabled={state !== 'ready' || !canPublish || !agreed} className="min-h-11 rounded-lg bg-[#1c1e56] px-4 text-sm font-semibold text-white disabled:opacity-50">{state === 'saving' ? '処理中…' : '会員向けに公開する'}</button>
           <button type="button" onClick={closeConfirmation} disabled={state === 'saving'} className="min-h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 disabled:opacity-50">キャンセル</button>
         </div>
       </section>
