@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Pencil } from 'lucide-react';
 import { auth } from '../lib/firebase';
 import { emptyProfile, profileFields, readOwnProfile, saveOwnProfile } from '../lib/selfProfile';
+import { avatarColors, defaultAvatar, prepareAvatarImage, readOwnAvatar, saveOwnAvatar } from '../lib/memberAvatar';
+import MemberAvatar from './MemberAvatar';
 import MemberSharing from './MemberSharing';
 
 const typeLabels = { current: '現役メンバー', alumni: 'Alumniメンバー' };
@@ -9,6 +11,10 @@ const typeLabels = { current: '現役メンバー', alumni: 'Alumniメンバー'
 export default function SelfProfileEditor({ member }) {
   const uid = auth?.currentUser?.uid;
   const [values, setValues] = useState({ ...emptyProfile });
+  const [avatar, setAvatar] = useState({ ...defaultAvatar });
+  const [avatarDraft, setAvatarDraft] = useState({ ...defaultAvatar });
+  const [editingAvatar, setEditingAvatar] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
   const [state, setState] = useState('loading');
   const [editingKey, setEditingKey] = useState(null);
   const [draft, setDraft] = useState('');
@@ -18,9 +24,10 @@ export default function SelfProfileEditor({ member }) {
   useEffect(() => {
     let cancelled = false;
     if (!uid) return undefined;
-    readOwnProfile(uid).then((profile) => {
+    Promise.all([readOwnProfile(uid), readOwnAvatar(uid)]).then(([profile, savedAvatar]) => {
       if (cancelled) return;
       setValues(profile);
+      setAvatar(savedAvatar);
       setState('ready');
     }).catch(() => {
       if (cancelled) return;
@@ -67,6 +74,40 @@ export default function SelfProfileEditor({ member }) {
     }
   }
 
+  async function chooseImage(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setAvatarBusy(true);
+    setError('');
+    try {
+      const imageData = await prepareAvatarImage(file);
+      setAvatarDraft((current) => ({ ...current, kind: 'image', imageData, text: '' }));
+    } catch {
+      setError('画像を読み込めませんでした。JPEG・PNG・WebPの10MB以下の画像を選んでください。');
+    } finally {
+      setAvatarBusy(false);
+      event.target.value = '';
+    }
+  }
+
+  async function saveAvatar(event) {
+    event.preventDefault();
+    if (!uid || avatarBusy || state !== 'ready') return;
+    setState('saving');
+    setError('');
+    setNotice('');
+    try {
+      const saved = await saveOwnAvatar(uid, avatarDraft);
+      setAvatar(saved);
+      setEditingAvatar(false);
+      setNotice('アイコンを保存しました。公開中の方は「公開内容を更新」で会員向けにも反映できます。');
+    } catch (caught) {
+      setError(caught.message === 'AVATAR_TEXT_INVALID' ? '文字は1〜2文字、絵文字は1個にしてください。' : 'アイコンを保存できませんでした。再読み込みして確認してください。');
+    } finally {
+      setState('ready');
+    }
+  }
+
   const name = member?.name || '氏名未登録';
   return <section className="mt-8" aria-labelledby="self-profile-heading">
     <h1 id="self-profile-heading" className="text-2xl font-bold text-[#1c1e56]">自分のプロフィール</h1>
@@ -77,11 +118,14 @@ export default function SelfProfileEditor({ member }) {
     {state !== 'loading' && state !== 'loadError' && <article className="mt-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm" aria-label="自分のプロフィールカード">
       <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-[#1c1e56] to-[#355070] px-5 py-4 text-xs font-bold tracking-widest text-white">
         <span>BEYOND MEMBER</span>
-        <MemberSharing member={member} values={values} canPublish={state === 'ready' && editingKey === null} />
+        <MemberSharing member={member} values={values} avatar={avatar} canPublish={state === 'ready' && editingKey === null && !editingAvatar && !avatarBusy} />
       </div>
       <div className="p-5 sm:p-7">
         <div className="flex items-center gap-4 border-b border-slate-200 pb-5">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#eef1f8] text-2xl font-bold text-[#1c1e56]" aria-hidden="true">{name.trim().slice(0, 1)}</div>
+          <div className="relative shrink-0">
+            <MemberAvatar name={name} avatar={avatar} />
+            <button type="button" onClick={() => { setAvatarDraft({ ...avatar }); setEditingAvatar(true); setError(''); setNotice(''); }} disabled={state !== 'ready' || editingKey !== null || editingAvatar} aria-label="アイコンを編集" title="アイコンを編集" className="absolute -bottom-1 -right-1 inline-flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 bg-white text-[#355070] shadow-sm disabled:opacity-40"><Pencil className="h-4 w-4" aria-hidden="true" /></button>
+          </div>
           <div className="min-w-0">
             <h2 className="break-words text-xl font-bold text-[#1c1e56]">{name}</h2>
             {member?.furigana && <p className="mt-1 text-sm text-slate-500">{member.furigana}</p>}
@@ -91,6 +135,17 @@ export default function SelfProfileEditor({ member }) {
             </div>
           </div>
         </div>
+        {editingAvatar && <form onSubmit={saveAvatar} className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <h3 className="text-sm font-semibold text-[#1c1e56]">アイコンを編集</h3>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[['initial', '名前の頭文字'], ['text', '文字'], ['emoji', '絵文字'], ['image', '画像']].map(([kind, label]) => <button key={kind} type="button" onClick={() => setAvatarDraft((current) => ({ ...current, kind }))} aria-pressed={avatarDraft.kind === kind} disabled={avatarBusy} className={`min-h-10 rounded-full border px-3 text-sm ${avatarDraft.kind === kind ? 'border-[#1c1e56] bg-[#1c1e56] text-white' : 'border-slate-300 bg-white text-slate-700'}`}>{label}</button>)}
+          </div>
+          {(avatarDraft.kind === 'text' || avatarDraft.kind === 'emoji') && <label className="mt-4 block text-sm text-slate-700">{avatarDraft.kind === 'emoji' ? '絵文字を1個' : '文字を1〜2文字'}<input value={avatarDraft.text} onChange={(event) => setAvatarDraft((current) => ({ ...current, text: event.target.value }))} maxLength={avatarDraft.kind === 'emoji' ? 16 : 8} className="mt-1 block min-h-11 w-full max-w-xs rounded-lg border border-slate-300 bg-white px-3" /></label>}
+          {avatarDraft.kind === 'image' && <label className="mt-4 block text-sm text-slate-700">画像を選ぶ（JPEG・PNG・WebP、10MB以下）<input type="file" accept="image/jpeg,image/png,image/webp" onChange={chooseImage} disabled={avatarBusy} className="mt-2 block w-full text-sm" /></label>}
+          <div className="mt-4 flex items-center gap-4"><MemberAvatar name={name} avatar={avatarDraft} /><span className="text-sm text-slate-600">プレビュー</span></div>
+          {avatarDraft.kind !== 'image' && <fieldset className="mt-4"><legend className="text-sm text-slate-700">背景色</legend><div className="mt-2 flex flex-wrap gap-3">{avatarColors.map((color) => <label key={color} className="cursor-pointer"><input type="radio" name="avatar-color" value={color} checked={avatarDraft.color === color} onChange={() => setAvatarDraft((current) => ({ ...current, color }))} className="sr-only" /><span className={`block h-10 w-10 rounded-full border-2 ${avatarDraft.color === color ? 'border-[#1c1e56]' : 'border-slate-300'}`} style={{ backgroundColor: color }} aria-label={`背景色 ${color}`} /></label>)}</div></fieldset>}
+          <div className="mt-5 flex gap-2"><button type="button" onClick={() => setEditingAvatar(false)} disabled={state === 'saving' || avatarBusy} className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 text-sm">キャンセル</button><button type="submit" disabled={state !== 'ready' || avatarBusy} className="min-h-10 rounded-lg bg-[#1c1e56] px-4 text-sm font-semibold text-white disabled:opacity-50">{avatarBusy ? '画像を準備中…' : state === 'saving' ? '保存中…' : '保存'}</button></div>
+        </form>}
         <div className="mt-5 grid gap-5 sm:grid-cols-2">
           {profileFields.map(({ key, label, kind, limit, hint }) => <div key={key} className={key === 'bio' || key === 'currentActivity' ? 'sm:col-span-2' : ''}>
             <div className="inline-flex items-center gap-1">

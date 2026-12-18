@@ -4,6 +4,7 @@ import { Dialog, DialogPanel, DialogTitle } from '@headlessui/react';
 import { ArrowRight, X } from 'lucide-react';
 import { readSharedProfiles } from '../lib/memberSharedProfiles';
 import MemberProfileCard from '../components/MemberProfileCard';
+import MemberAvatar from '../components/MemberAvatar';
 
 const typeLabels = { current: '現役', alumni: 'Alumni' };
 const filters = [
@@ -16,7 +17,7 @@ function MemberSummary({ profile, onOpen }) {
   const tags = [...(profile.interests || []), ...(profile.strengths || [])].slice(0, 3);
   return <button type="button" onClick={() => onOpen(profile)} className="group flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-5 text-left shadow-sm transition-colors hover:border-[#355070] hover:bg-slate-50">
     <div className="flex items-start gap-3">
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[#eef1f8] text-lg font-bold text-[#1c1e56]" aria-hidden="true">{profile.name?.trim().slice(0, 1) || 'B'}</div>
+      <MemberAvatar name={profile.name} publicUid={profile.uid} updatedAt={profile.updatedAt} className="h-12 w-12 text-lg" />
       <div className="min-w-0 flex-1">
         <h2 className="break-words text-lg font-bold text-[#1c1e56]">{profile.name}</h2>
         <p className="mt-1 text-xs text-slate-500">{profile.memberTypes?.map((type) => typeLabels[type]).filter(Boolean).join('・')}{profile.organizerRoles?.length ? ` · ${profile.organizerRoles.join('・')}` : ''}</p>

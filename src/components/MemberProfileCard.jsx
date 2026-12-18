@@ -1,3 +1,5 @@
+import MemberAvatar from './MemberAvatar';
+
 const typeLabels = { current: '現役メンバー', alumni: 'Alumniメンバー' };
 
 function Tags({ items }) {
@@ -20,7 +22,7 @@ export default function MemberProfileCard({ profile }) {
     <div className="bg-gradient-to-r from-[#1c1e56] to-[#355070] px-5 py-4 text-xs font-bold tracking-widest text-white">BEYOND MEMBER</div>
     <div className="p-5 sm:p-7">
       <div className="flex items-center gap-4 border-b border-slate-200 pb-5">
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-[#eef1f8] text-2xl font-bold text-[#1c1e56]" aria-hidden="true">{profile.name?.trim().slice(0, 1) || 'B'}</div>
+        <MemberAvatar name={profile.name} publicUid={profile.uid} updatedAt={profile.updatedAt} />
         <div className="min-w-0">
           <h2 className="break-words text-xl font-bold text-[#1c1e56]">{profile.name}</h2>
           <div className="mt-2 flex flex-wrap gap-2">

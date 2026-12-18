@@ -4,6 +4,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { normalizeTags } from './selfProfile';
+import { clearSharedAvatarCache, defaultAvatar, validateAvatar } from './memberAvatar';
 
 function requireIdentity() {
   const user = auth?.currentUser;
@@ -21,8 +22,10 @@ export async function readOwnSharedProfile() {
   return snapshot.exists() ? snapshot.data() : null;
 }
 
-export async function publishOwnProfile(member, values) {
+export async function publishOwnProfile(member, values, avatar = defaultAvatar) {
   const { uid, email } = requireIdentity();
+  const publishedAvatar = validateAvatar(avatar);
+  const alreadyPublished = (await getDocFromServer(sharedRef(uid))).exists();
   const data = {
     uid,
     name: member.name,
@@ -38,8 +41,11 @@ export async function publishOwnProfile(member, values) {
   const batch = writeBatch(db);
   batch.set(doc(db, 'memberSharedProfileMeta', uid), { email, memberId: member.memberId });
   batch.set(sharedRef(uid), data);
-  batch.set(doc(db, 'memberSharedProfileIndex', uid), { uid });
+  if (!alreadyPublished) batch.set(doc(db, 'memberSharedProfileIndex', uid), { uid });
+  if (publishedAvatar.kind === 'initial') batch.delete(doc(db, 'memberSharedAvatars', uid));
+  else batch.set(doc(db, 'memberSharedAvatars', uid), { ...publishedAvatar, updatedAt: serverTimestamp() });
   await batch.commit();
+  clearSharedAvatarCache(uid);
   return readOwnSharedProfile();
 }
 
@@ -49,7 +55,9 @@ export async function withdrawOwnProfile() {
   batch.delete(doc(db, 'memberSharedProfileIndex', uid));
   batch.delete(sharedRef(uid));
   batch.delete(doc(db, 'memberSharedProfileMeta', uid));
+  batch.delete(doc(db, 'memberSharedAvatars', uid));
   await batch.commit();
+  clearSharedAvatarCache(uid);
   return readOwnSharedProfile();
 }
 

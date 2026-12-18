@@ -175,3 +175,62 @@ test('会員向けプロフィールは本人の公開操作後だけ閲覧で�
     await environment.cleanup();
   }
 });
+
+test('アイコン画像は本人保存と明示公開を分離し、公開停止後は読めない', async () => {
+  const environment = await initializeTestEnvironment({ projectId: 'demo-beyond-login', firestore: { rules } });
+  const imageData = 'data:image/webp;base64,UklGRg==';
+  const avatar = { kind: 'image', text: '', color: '#eef1f8', imageData, updatedAt: serverTimestamp() };
+  try {
+    await environment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'memberStatusByEmail', 'owner@example.test'), { active: true, memberId: '100001', name: '公開会員', memberTypes: ['current'], organizerRoles: [] });
+      await setDoc(doc(context.firestore(), 'memberStatusByEmail', 'viewer@example.test'), { active: true });
+    });
+    const owner = environment.authenticatedContext('owner', { email: 'owner@example.test', email_verified: true }).firestore();
+    const viewer = environment.authenticatedContext('viewer', { email: 'viewer@example.test', email_verified: true }).firestore();
+    const anonymous = environment.unauthenticatedContext().firestore();
+    const privateAvatar = doc(owner, 'memberSelfAvatars', 'owner');
+    const sharedAvatar = doc(owner, 'memberSharedAvatars', 'owner');
+    await assertSucceeds(setDoc(privateAvatar, avatar));
+    assert.equal((await assertSucceeds(getDoc(sharedAvatar))).exists(), false);
+    await assertFails(getDoc(doc(viewer, 'memberSelfAvatars', 'owner')));
+    await assertFails(getDoc(doc(viewer, 'memberSharedAvatars', 'owner')));
+    await assertFails(setDoc(sharedAvatar, avatar));
+    await assertFails(setDoc(privateAvatar, { ...avatar, imageData: 'data:image/svg+xml;base64,PHN2Zz4=' }));
+    await assertFails(setDoc(privateAvatar, { ...avatar, imageData: 'data:image/webp;base64,' + 'A'.repeat(55_000) }));
+
+    const publish = writeBatch(owner);
+    publish.set(doc(owner, 'memberSharedProfileMeta', 'owner'), { email: 'owner@example.test', memberId: '100001' });
+    publish.set(doc(owner, 'memberSharedProfiles', 'owner'), {
+      uid: 'owner', name: '公開会員', memberTypes: ['current'], organizerRoles: [], affiliation: '', bio: '', interests: [], strengths: [], currentActivity: '', updatedAt: serverTimestamp(),
+    });
+    publish.set(doc(owner, 'memberSharedProfileIndex', 'owner'), { uid: 'owner' });
+    publish.set(sharedAvatar, avatar);
+    await assertSucceeds(publish.commit());
+    assert.equal((await assertSucceeds(getDoc(doc(viewer, 'memberSharedAvatars', 'owner')))).data().imageData, imageData);
+    await assertFails(getDoc(doc(anonymous, 'memberSharedAvatars', 'owner')));
+    await assertFails(getDocs(collection(viewer, 'memberSharedAvatars')));
+
+    const update = writeBatch(owner);
+    update.set(doc(owner, 'memberSharedProfileMeta', 'owner'), { email: 'owner@example.test', memberId: '100001' });
+    update.set(doc(owner, 'memberSharedProfiles', 'owner'), {
+      uid: 'owner', name: '公開会員', memberTypes: ['current'], organizerRoles: [], affiliation: '', bio: '更新後', interests: [], strengths: [], currentActivity: '', updatedAt: serverTimestamp(),
+    });
+    update.set(sharedAvatar, { kind: 'text', text: '森', color: '#e0f2ef', imageData: '', updatedAt: serverTimestamp() });
+    await assertSucceeds(update.commit());
+    assert.equal((await assertSucceeds(getDoc(doc(viewer, 'memberSharedAvatars', 'owner')))).data().text, '森');
+
+    await environment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), 'memberStatusByEmail', 'owner@example.test'), { active: false, memberId: '100001', name: '公開会員', memberTypes: ['current'], organizerRoles: [] });
+    });
+    await assertFails(getDoc(doc(viewer, 'memberSharedAvatars', 'owner')));
+    const withdraw = writeBatch(owner);
+    withdraw.delete(doc(owner, 'memberSharedProfileIndex', 'owner'));
+    withdraw.delete(doc(owner, 'memberSharedProfiles', 'owner'));
+    withdraw.delete(doc(owner, 'memberSharedProfileMeta', 'owner'));
+    withdraw.delete(sharedAvatar);
+    await assertSucceeds(withdraw.commit());
+    await assertFails(getDoc(doc(viewer, 'memberSharedAvatars', 'owner')));
+  } finally {
+    await environment.cleanup();
+  }
+});

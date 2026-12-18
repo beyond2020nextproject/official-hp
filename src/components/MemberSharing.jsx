@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { publishOwnProfile, readOwnSharedProfile, withdrawOwnProfile } from '../lib/memberSharedProfiles';
+import { defaultAvatar, readOwnSharedAvatar } from '../lib/memberAvatar';
 
 const sharedKeys = ['affiliation', 'bio', 'interests', 'strengths', 'currentActivity'];
 
-function isOutdated(published, member, values) {
+function isOutdated(published, publishedAvatar, member, values, avatar) {
   if (!published) return false;
   if (published.name !== member.name) return true;
   if (JSON.stringify(published.memberTypes) !== JSON.stringify(member.memberTypes)) return true;
   if (JSON.stringify(published.organizerRoles) !== JSON.stringify(member.organizerRoles)) return true;
+  if (JSON.stringify(publishedAvatar) !== JSON.stringify(avatar)) return true;
   return sharedKeys.some((key) => JSON.stringify(published[key]) !== JSON.stringify(values[key]));
 }
 
-export default function MemberSharing({ member, values, canPublish }) {
+export default function MemberSharing({ member, values, avatar, canPublish }) {
   const [published, setPublished] = useState(null);
+  const [publishedAvatar, setPublishedAvatar] = useState({ ...defaultAvatar });
   const [state, setState] = useState('loading');
   const [agreed, setAgreed] = useState(false);
   const [modalMode, setModalMode] = useState(null);
@@ -22,9 +25,10 @@ export default function MemberSharing({ member, values, canPublish }) {
 
   useEffect(() => {
     let cancelled = false;
-    readOwnSharedProfile().then((profile) => {
+    Promise.all([readOwnSharedProfile(), readOwnSharedAvatar()]).then(([profile, savedAvatar]) => {
       if (cancelled) return;
       setPublished(profile);
+      setPublishedAvatar(savedAvatar);
       setState('ready');
     }).catch(() => {
       if (cancelled) return;
@@ -40,8 +44,9 @@ export default function MemberSharing({ member, values, canPublish }) {
     setError('');
     setNotice('');
     try {
-      const profile = await publishOwnProfile(member, values);
+      const profile = await publishOwnProfile(member, values, avatar);
       setPublished(profile);
+      setPublishedAvatar(avatar);
       setAgreed(false);
       setModalMode(null);
       setNotice(modalMode === 'update' ? '公開内容を更新しました。' : '会員向けに公開しました。');
@@ -60,6 +65,7 @@ export default function MemberSharing({ member, values, canPublish }) {
     try {
       await withdrawOwnProfile();
       setPublished(null);
+      setPublishedAvatar({ ...defaultAvatar });
       setAgreed(false);
       setNotice('会員向け公開を停止しました。');
       setState('ready');
@@ -91,7 +97,7 @@ export default function MemberSharing({ member, values, canPublish }) {
         <option value="private">非公開</option>
         <option value="public">公開</option>
       </select>
-      {published && isOutdated(published, member, values) && <button type="button" onClick={() => openConfirmation('update')} disabled={state !== 'ready' || !canPublish} className="min-h-10 rounded-lg border border-white/60 px-3 text-xs font-semibold text-white disabled:opacity-60">公開内容を更新</button>}
+      {published && isOutdated(published, publishedAvatar, member, values, avatar) && <button type="button" onClick={() => openConfirmation('update')} disabled={state !== 'ready' || !canPublish} className="min-h-10 rounded-lg border border-white/60 px-3 text-xs font-semibold text-white disabled:opacity-60">公開内容を更新</button>}
       {state === 'loading' && <span role="status" className="text-xs font-normal">確認中…</span>}
       {state === 'saving' && <span role="status" className="text-xs font-normal">処理中…</span>}
       {notice && <span role="status" className="w-full text-right text-xs font-normal">{notice}</span>}
@@ -100,7 +106,7 @@ export default function MemberSharing({ member, values, canPublish }) {
     {modalMode && createPortal(<div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4">
       <section role="dialog" aria-modal="true" aria-labelledby="sharing-heading" className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 text-left text-slate-800 shadow-xl sm:p-8">
         <h2 id="sharing-heading" className="text-xl font-bold text-[#1c1e56]">会員向け公開</h2>
-        <p className="mt-4 text-sm leading-6 text-slate-600">氏名・会員区分・役職と、このプロフィールの5項目をログイン済みの会員に見せられます。登録メール・会員IDは公開しません。</p>
+        <p className="mt-4 text-sm leading-6 text-slate-600">氏名・会員区分・役職・アイコンと、このプロフィールの5項目をログイン済みの会員に見せられます。登録メール・会員IDは公開しません。</p>
         <p className="mt-5 text-sm font-semibold">{published ? '現在、会員向けに公開中です。' : '現在は公開していません。'}</p>
         {modalMode === 'update' && <p className="mt-2 text-sm text-slate-600">変更した内容を会員向けに反映します。</p>}
         {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}

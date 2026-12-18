@@ -281,6 +281,50 @@ service cloud.firestore {
         && resource.data.organizerRoles == status.organizerRoles;
     }
 
+    function validAvatar(data) {
+      return data.keys().hasOnly(['kind', 'text', 'color', 'imageData', 'updatedAt'])
+        && data.keys().hasAll(['kind', 'text', 'color', 'imageData', 'updatedAt'])
+        && data.kind in ['initial', 'text', 'emoji', 'image']
+        && data.text is string && data.text.size() <= 16
+        && data.color in ['#eef1f8', '#fce7db', '#e0f2ef', '#f4e8f3', '#fff1c7']
+        && data.imageData is string && data.imageData.size() <= 55000
+        && (data.kind == 'image'
+          ? data.text == '' && data.imageData.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')
+          : data.imageData == '')
+        && data.updatedAt == request.time;
+    }
+
+    match /memberSelfAvatars/{uid} {
+      allow get: if sharedReader() && request.auth.uid == uid;
+      allow create, update: if sharedReader() && request.auth.uid == uid
+        && validAvatar(request.resource.data);
+      allow list, delete: if false;
+    }
+
+    function sharedAvatarVisible(uid) {
+      let profile = get(sharedProfilePath(uid)).data;
+      let meta = get(sharedMetaPath(uid)).data;
+      let status = get(/databases/$(database)/documents/memberStatusByEmail/$(meta.email)).data;
+      return exists(sharedProfilePath(uid)) && exists(sharedMetaPath(uid))
+        && exists(sharedIndexPath(uid))
+        && exists(/databases/$(database)/documents/memberStatusByEmail/$(meta.email))
+        && profile.uid == uid && status.active == true
+        && status.memberId == meta.memberId
+        && profile.name == status.name
+        && profile.memberTypes == status.memberTypes
+        && profile.organizerRoles == status.organizerRoles;
+    }
+
+    match /memberSharedAvatars/{uid} {
+      allow get: if sharedReader() && (request.auth.uid == uid || sharedAvatarVisible(uid));
+      allow list: if false;
+      allow create, update: if sharedReader() && request.auth.uid == uid
+        && validAvatar(request.resource.data)
+        && getAfter(sharedProfilePath(uid)).data.uid == uid
+        && getAfter(sharedIndexPath(uid)).data.uid == uid;
+      allow delete: if signedIn() && request.auth.uid == uid;
+    }
+
     match /memberSharedProfileMeta/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow list: if false;
